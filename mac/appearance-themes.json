@@ -1,0 +1,10 @@
+[
+  {"id":"woodland","name":"Moonlit Woodland","description":"Misty blue-gray and soft lilac","background":"#1b222d","sidebar":"#202832","panel":"#25303e","edge":"#3b4859","accent":"#c8d8ec","focus":"#e1d9f0","ink":"#1e2a40","start":"#263246","end":"#2c3b51","art":"woodland"},
+  {"id":"redrock","name":"Redrock Dusk","description":"Terracotta and warm amber","background":"#251d21","sidebar":"#2c2226","panel":"#362a2d","edge":"#58434a","accent":"#f0c09a","focus":"#f9d6b9","ink":"#362116","start":"#40303a","end":"#57404a","art":"redrock"},
+  {"id":"graphite","name":"Graphite","description":"Charcoal and soft slate","background":"#111315","sidebar":"#151719","panel":"#1c1f22","edge":"#32363c","accent":"#b6c5d3","focus":"#d7e1eb","ink":"#19232d","start":"#202327","end":"#30363d"},
+  {"id":"teal","name":"Teal","description":"Charcoal and cool green","background":"#101315","sidebar":"#131719","panel":"#1a1f22","edge":"#30383c","accent":"#95d6c9","focus":"#c4ebe3","ink":"#142b28","start":"#1a2527","end":"#26433f"},
+  {"id":"amethyst","name":"Amethyst","description":"The original purple palette","background":"#0e1019","sidebar":"#11131e","panel":"#171a29","edge":"#2a2d41","accent":"#bba9ff","focus":"#d9ccff","ink":"#201638","start":"#201b36","end":"#3e3069"},
+  {"id":"ocean","name":"Ocean Blue","description":"Deep navy and pale blue","background":"#142030","sidebar":"#182639","panel":"#203049","edge":"#39516c","accent":"#aed0f6","focus":"#d6e9fc","ink":"#163153","start":"#1d324c","end":"#274764"},
+  {"id":"sand","name":"Warm Sand","description":"Warm gray and cream","background":"#211e19","sidebar":"#29251e","panel":"#332f27","edge":"#51493b","accent":"#dfcaaa","focus":"#f3e0c6","ink":"#302515","start":"#332e25","end":"#49422f"},
+  {"id":"rose","name":"Dusty Rose","description":"Soft berry and muted pink","background":"#261c24","sidebar":"#2c212b","panel":"#372a36","edge":"#554355","accent":"#e7b8cf","focus":"#f7d9ea","ink":"#392036","start":"#382b37","end":"#553d53"}
+]

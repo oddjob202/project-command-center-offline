@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Project Command Center</title>
+<link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="/appearance.css">
+<script src="/appearance.js" defer></script>
+<script src="/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="shell">
+  <aside class="sidebar">
+    <a class="brand" href="#overview">
+      <span class="brand-mark" aria-hidden="true">⌘</span><span><span id="brand-title">Command Center</span><small>Project workspace</small></span>
+    </a>
+    <nav id="navigation" class="primary-nav" aria-label="Workspace"></nav>
+    <nav id="codex-folders" class="codex-sidebar" aria-label="Codex folders"></nav>
+    <div class="sidebar-foot"><span class="live-dot" aria-hidden="true"></span>Local workspace</div>
+  </aside>
+  <div class="workspace">
+    <header class="topbar">
+      <form class="search" id="search" role="search">
+        <button class="search-button" aria-label="Search workspace" type="submit">⌕</button>
+        <input id="query" type="search" aria-label="Search projects and conversations" placeholder="Search workspace" maxlength="150" autocomplete="off">
+        <kbd aria-hidden="true">⌘ K</kbd>
+      </form>
+      <div class="topbar-actions">
+        <a href="#scan" class="button primary">Scan with Codex</a>
+        <button type="button" id="import-button" class="button">Import JSON</button>
+        <input id="import-files" type="file" accept=".json,application/json" multiple hidden>
+      </div>
+    </header>
+    <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+    <main id="main" class="main" tabindex="-1"><p class="muted">Loading workspace…</p></main>
+  </div>
+</div>
+<dialog id="appearance" class="dialog appearance-picker" aria-labelledby="appearance-title"></dialog>
+</body>
+</html>

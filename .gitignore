@@ -1,0 +1,17 @@
+# The actual workspace is private. Distribute fresh builds only.
+data/
+library-scan/
+image-thumbnails/
+chatgpt-images/
+*.sqlite*
+*.db*
+*.jsonl
+*.zst
+*.zip
+*.vault*
+conversations*.json
+.env*
+*.pem
+__pycache__/
+.DS_Store
+dist/

@@ -1,0 +1,473 @@
+html[data-theme="woodland"], .palette-option[data-palette="woodland"] {
+  --bg: #1b222d;
+  --sidebar: #202832;
+  --panel: #25303e;
+  --edge: #3b4859;
+  --accent: #c8d8ec;
+  --focus: #e1d9f0;
+  --on-accent: #1e2a40;
+  --hero-start: #263246;
+  --hero-end: #2c3b51;
+}
+
+html[data-theme="redrock"], .palette-option[data-palette="redrock"] {
+  --bg: #251d21;
+  --sidebar: #2c2226;
+  --panel: #362a2d;
+  --edge: #58434a;
+  --accent: #f0c09a;
+  --focus: #f9d6b9;
+  --on-accent: #362116;
+  --hero-start: #40303a;
+  --hero-end: #57404a;
+}
+
+html[data-theme="graphite"], .palette-option[data-palette="graphite"] {
+  --bg: #111315;
+  --sidebar: #151719;
+  --panel: #1c1f22;
+  --edge: #32363c;
+  --accent: #b6c5d3;
+  --focus: #d7e1eb;
+  --on-accent: #19232d;
+  --hero-start: #202327;
+  --hero-end: #30363d;
+}
+
+html[data-theme="teal"], .palette-option[data-palette="teal"] {
+  --bg: #101315;
+  --sidebar: #131719;
+  --panel: #1a1f22;
+  --edge: #30383c;
+  --accent: #95d6c9;
+  --focus: #c4ebe3;
+  --on-accent: #142b28;
+  --hero-start: #1a2527;
+  --hero-end: #26433f;
+}
+
+html[data-theme="amethyst"], .palette-option[data-palette="amethyst"] {
+  --bg: #0e1019;
+  --sidebar: #11131e;
+  --panel: #171a29;
+  --edge: #2a2d41;
+  --accent: #bba9ff;
+  --focus: #d9ccff;
+  --on-accent: #201638;
+  --hero-start: #201b36;
+  --hero-end: #3e3069;
+}
+
+html[data-theme="ocean"], .palette-option[data-palette="ocean"] {
+  --bg: #142030;
+  --sidebar: #182639;
+  --panel: #203049;
+  --edge: #39516c;
+  --accent: #aed0f6;
+  --focus: #d6e9fc;
+  --on-accent: #163153;
+  --hero-start: #1d324c;
+  --hero-end: #274764;
+}
+
+html[data-theme="sand"], .palette-option[data-palette="sand"] {
+  --bg: #211e19;
+  --sidebar: #29251e;
+  --panel: #332f27;
+  --edge: #51493b;
+  --accent: #dfcaaa;
+  --focus: #f3e0c6;
+  --on-accent: #302515;
+  --hero-start: #332e25;
+  --hero-end: #49422f;
+}
+
+html[data-theme="rose"], .palette-option[data-palette="rose"] {
+  --bg: #261c24;
+  --sidebar: #2c212b;
+  --panel: #372a36;
+  --edge: #554355;
+  --accent: #e7b8cf;
+  --focus: #f7d9ea;
+  --on-accent: #392036;
+  --hero-start: #382b37;
+  --hero-end: #553d53;
+}
+
+html[data-scene="woodland"], .background-option[data-artwork="woodland"] {
+  --hero-image: url("/moonlit-woodland.jpg");
+}
+
+html[data-scene="redrock"], .background-option[data-artwork="redrock"] {
+  --hero-image: url("/redrock-dusk.jpg");
+}
+
+html[data-scene="none"] {
+  --hero-image: none;
+}
+
+.hero::before {
+  background-image: var(--hero-image, url("/moonlit-woodland.jpg"));
+}
+
+.dialog {
+  width: min(500px, calc(100% - 28px));
+  max-height: calc(100% - 28px);
+  margin: auto;
+  padding: 20px;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid #52667f;
+  border-radius: 16px;
+}
+
+.dialog::backdrop {
+  background: #101722bc;
+}
+
+.dialog.appearance-picker {
+  box-shadow: 0 14px 50px #0007;
+}
+
+.dialog.appearance-picker::backdrop {
+  background: #11172240;
+}
+
+.appearance-picker .palette-option:has(input:checked) {
+  border-color: var(--accent);
+}
+
+.appearance-actions {
+  justify-content: flex-end;
+}
+
+.appearance-preview {
+  display: none;
+}
+
+.appearance-preview .atom-model {
+  display: none;
+  position: absolute;
+  top: 50%;
+  right: 17px;
+  transform: translateY(-50%);
+  --atom-size: 39px;
+}
+
+html[data-scene="none"] .appearance-preview .atom-model {
+  display: block;
+}
+
+@media (min-width: 900px) {
+  .dialog.appearance-picker {
+    margin-inline: auto 20px;
+  }
+}
+
+.dialog h2 {
+  margin-bottom: 8px;
+}
+
+html[data-theme] body {
+  background: radial-gradient(ellipse at 82% 0%, color-mix(in srgb, var(--hero-end) 72%, var(--bg)), transparent 48rem), var(--bg);
+}
+
+html[data-theme] .hero {
+  background: linear-gradient(110deg, var(--hero-start) 18%, var(--hero-end));
+  border-color: color-mix(in srgb, var(--edge) 85%, var(--accent));
+}
+
+.hero-copy {
+  pointer-events: none;
+}
+
+.hero-atom-slot {
+  position: absolute;
+  inset: 0 0 0 50%;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  --atom-size: clamp(96px, 15vw, 164px);
+}
+
+html[data-scene="none"] .hero-atom-slot {
+  display: flex;
+}
+
+.atom-model {
+  position: relative;
+  display: block;
+  width: var(--atom-size);
+  aspect-ratio: 1;
+  color: var(--accent);
+}
+
+.atom-orbit {
+  position: absolute;
+  inset: 33% 6%;
+  border: 1px solid color-mix(in srgb, currentColor 62%, transparent);
+  border-radius: 50%;
+}
+
+.atom-orbit:nth-child(2) {
+  transform: rotate(60deg);
+}
+
+.atom-orbit:nth-child(3) {
+  transform: rotate(120deg);
+}
+
+.atom-orbit::after,
+.atom-nucleus {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: currentColor;
+  transform: translate(-50%, -50%);
+}
+
+.atom-orbit::after {
+  content: "";
+  left: 100%;
+  width: max(2px, 5.5%);
+}
+
+.atom-orbit:nth-child(2)::after {
+  left: 0;
+}
+
+.atom-orbit:nth-child(3)::after {
+  top: 15%;
+  left: 85%;
+}
+
+.atom-nucleus {
+  width: 8%;
+  box-shadow: 0 0 0.65rem color-mix(in srgb, currentColor 45%, transparent);
+}
+
+.hero-appearance-button {
+  position: absolute;
+  inset: 0 0 0 50%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  touch-action: manipulation;
+}
+
+.hero-appearance-button:focus-visible {
+  outline: none;
+}
+
+.hero:has(.hero-appearance-button:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+html[data-theme] .hero .overline,
+html[data-theme] .hero p,
+html[data-theme] .message header {
+  color: color-mix(in srgb, var(--accent) 65%, var(--text));
+}
+
+html[data-theme] .search {
+  background: color-mix(in srgb, var(--bg) 76%, var(--panel));
+}
+
+html[data-theme] .navlink.current,
+html[data-theme] .metric-icon,
+html[data-theme] .button:not(.primary),
+html[data-theme] .project-icon {
+  background: color-mix(in srgb, var(--panel) 88%, var(--accent));
+  color: var(--text);
+}
+
+html[data-theme] .button:not(.primary):hover,
+html[data-theme] .navlink:hover {
+  background: color-mix(in srgb, var(--panel) 76%, var(--accent));
+}
+
+html[data-theme] .navlink.current {
+  border-color: color-mix(in srgb, var(--edge) 80%, var(--accent));
+}
+
+html[data-theme] .message.user {
+  background: color-mix(in srgb, var(--panel) 93%, var(--accent));
+  border-color: var(--edge);
+}
+
+html[data-theme] .field :is(input,textarea,select),
+html[data-theme] .assignment select {
+  background: var(--bg);
+  border-color: color-mix(in srgb, var(--edge) 83%, var(--accent));
+}
+
+.theme-options,
+.artwork-options {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 7px;
+}
+
+.theme-options {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.artwork-options {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+:is(.theme-options, .artwork-options) legend {
+  color: var(--muted);
+  font-size: 13px;
+  margin-bottom: 6px;
+}
+
+.palette-option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  background: var(--panel);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.palette-option input {
+  accent-color: var(--accent);
+  margin-inline: 0;
+}
+
+.palette-option strong {
+  display: block;
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+.palette-swatch {
+  grid-column: 1 / -1;
+  border-radius: 5px;
+  min-height: 23px;
+  background: linear-gradient(100deg, var(--bg), var(--panel) 58%, var(--accent) 59%);
+}
+
+.background-option {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  text-align: left;
+  min-height: 44px;
+}
+
+.background-option .palette-swatch {
+  width: 100%;
+  min-height: 54px;
+}
+
+.background-option:not(.illustrated) .palette-swatch {
+  display: grid;
+  place-items: center;
+  background: linear-gradient(125deg, var(--hero-start), var(--hero-end));
+  --atom-size: 34px;
+}
+
+.background-option.illustrated .palette-swatch {
+  background: var(--hero-image, none) right 42% / cover no-repeat;
+}
+
+.background-option:is(:hover, [aria-pressed="true"]) {
+  border-color: var(--accent);
+}
+
+@media (max-width: 620px) {
+  .hero-appearance-button {
+    inset: 55% 0 0;
+  }
+
+  .hero-atom-slot {
+    inset: 55% 0 0;
+    --atom-size: 100px;
+  }
+
+  .appearance-picker .form {
+    gap: 8px;
+  }
+
+  .appearance-preview {
+    display: block;
+    position: relative;
+    height: 48px;
+    border: 1px solid var(--edge);
+    border-radius: 7px;
+    background: linear-gradient(90deg, var(--hero-start), transparent 75%),
+      var(--hero-image, none) right 49% / auto 235% no-repeat,
+      linear-gradient(110deg, var(--hero-start), var(--hero-end));
+  }
+
+  .appearance-picker .palette-option {
+    padding: 6px;
+    gap: 4px;
+  }
+
+  .theme-options .palette-swatch {
+    min-height: 16px;
+  }
+
+  .background-option .palette-swatch {
+    min-height: 37px;
+  }
+}
+
+.theme-accent-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.theme-accent-row label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.theme-accent-row input[type="color"] {
+  width: 45px;
+  height: 31px;
+}
+
+@media (max-width: 450px) {
+  .theme-options {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+
+.hero-copy :is(button, input, a) {
+  pointer-events: auto;
+}
+
+.hero-appearance-button {
+  inset: 0;
+}
+
+.hero-appearance-button:hover,
+.hero-appearance-button:focus-visible {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--focus) 64%, transparent);
+}
+
+@media (max-width: 620px) {
+  .hero-appearance-button {
+    inset: 0;
+  }
+}
