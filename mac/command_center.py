@@ -30,6 +30,10 @@ STATIC = {
 }
 MAX_FORM = 128 * 1024
 SOURCE_NAMES = {"", "codex", "chatgpt"}
+SCAN_PROMPT = (
+    "Scan my ChatGPT and Codex libraries using the included SCAN-WITH-CODEX.md workflow. "
+    "Save everything to this workspace’s local database and report coverage."
+)
 
 
 class RequestError(Exception):
@@ -196,17 +200,10 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/codex-folder":
             return codex_folders.summary(codex_folders.get(db, params.get("id")), self.server.project_root)
         if path == "/api/library-scan":
-            instructions = store.APP / "SCAN-WITH-CODEX.md"
             return {
                 "report": scan_library.read_scan_summary(db),
-                "prompt": (
-                    "Scan my ChatGPT and Codex conversation libraries into my local Project Command Center. "
-                    f"Follow the workflow in {instructions}. "
-                    f"Use this local workspace database: {self.server.db_path}. "
-                    f"Use this Python executable for the local scripts: {sys.executable}. "
-                    "Include active and archived conversations and accessible project chats. "
-                    "Keep conversation data on this Mac and report coverage and any limits."
-                ),
+                "prompt": SCAN_PROMPT,
+                "custom_database": self.server.db_path != store.APP / "data" / "workspace.sqlite3",
             }
         if path == "/api/images":
             page = int(params.get("page", "1"))

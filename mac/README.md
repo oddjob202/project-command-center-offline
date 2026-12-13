@@ -4,7 +4,7 @@ Choose a private, writable folder on your Mac before launching. Pick a location 
 
 ## 1. Start the Mac edition
 
-[Download the Mac ZIP](https://github.com/oddjob202/project-command-center-offline/releases/download/v1.1.0/project-command-center-mac.zip) and extract **Project Command Center for Mac**. Double-click **Launch.command**. Keep its Terminal window open. To use Safari or Firefox, paste the local address printed in Terminal into that browser. The port can change each time you start the app.
+[Download the Mac ZIP](https://github.com/oddjob202/project-command-center-offline/releases/download/v1.1.1/project-command-center-mac.zip) and extract **Project Command Center for Mac**. Double-click **Launch.command**. Keep its Terminal window open. To use Safari or Firefox, paste the local address printed in Terminal into that browser. The port can change each time you start the app.
 
 If the launcher reports a missing dependency, install Python 3.9 or later with SQLite FTS5 and reopen it. [Python for macOS](https://www.python.org/downloads/macos/) is one option. The launcher is a shell script. If macOS blocks it, review the downloaded source before running it. If you trust the copy, you can also open Terminal in the extracted folder and run `zsh Launch.command`.
 
@@ -16,8 +16,8 @@ The three counters start at zero. Click the title on the artwork to name the wor
 
 ### Scan without waiting for an export
 
-1. Open **Scan with Codex → Copy scan prompt**. **View scan prompt** shows the paths for this installation. Use the prompt from the copy you intend to populate.
-2. Select **Open Codex**. If it cannot launch, open your signed-in desktop Codex app manually. Start a local chat in the extracted app folder, paste the prompt and send it. The scan starts when Codex runs the instructions. No web login is needed inside Command Center.
+1. Open **Scan with Codex → Copy scan prompt**. **View scan prompt** shows exactly what will be copied. The prompt contains no user names, folder locations, database paths or Python paths.
+2. Select **Open Codex**. Start a local chat in the app folder it opens, paste the prompt and send it. If you open Codex manually, choose the folder containing this copy’s **Launch.command**. The folder determines which workspace receives the scan. The scan starts when Codex runs the instructions. No web login is needed inside Command Center.
 3. Return to **Scan with Codex → Refresh results**. Compare the conversation total with the number **with text** for each source. Check both **Browse ChatGPT** and **Browse Codex**. Test a search for a phrase inside a known conversation.
 
 ![The Scan with Codex page with Copy scan prompt, Open Codex, Refresh results and workspace links](guide/scan.jpg)
@@ -58,4 +58,4 @@ Open a project and verify an assigned conversation. Stop the server with **Contr
 
 Back up the whole local folder while the server is stopped. Keep linked originals at their existing locations. A fresh download creates a different workspace. A new scan cannot reconstruct your manual assignments, notes, albums or custom settings. Keep your original installation until you have verified your backup.
 
-Command Center stores an unencrypted SQLite database, image copies, thumbnails and scan progress under `data/`. Local software with access to your Mac may be able to read it. Redaction of common credential formats is best effort. Only import files you intend to keep. Never upload your populated folder or paste your local scan prompt into a public issue. Share a fresh release link.
+Command Center stores an unencrypted SQLite database, image copies, thumbnails and scan progress under `data/`. Local software with access to your Mac may be able to read it. Redaction of common credential formats is best effort. Only import files you intend to keep. Keep your populated folder and any local paths out of public issues. Share a fresh release link.

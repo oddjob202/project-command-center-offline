@@ -171,12 +171,34 @@ def save_record(db, source, record):
     return with_text, len(row["messages"]), bool(store.upsert(db, source, **row))
 
 
-def import_rows(database, source, rows):
-    if database.is_symlink() or not database.is_file() or database.stat().st_mode & 0o077:
+def validate_database(database):
+    if (database.is_symlink() or not database.is_file() or database.stat().st_uid != os.getuid()
+            or database.stat().st_mode & 0o077):
         raise ValueError("Choose the existing owner-private Command Center database.")
     with store.connection(database.resolve().as_uri() + "?mode=ro", uri=True) as db:
         if db.execute("PRAGMA application_id").fetchone()[0] != store.APP_ID:
             raise ValueError("That file is not a Project Command Center database.")
+
+
+def prepare_scan(database):
+    """Validate the local destination before requesting any conversation history."""
+    if database.parent.is_symlink():
+        raise ValueError("Choose a local workspace data folder.")
+    validate_database(database)
+    folder = database.parent / "library-scan"
+    folder.mkdir(mode=0o700, exist_ok=True)
+    info = folder.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+        raise ValueError("The scan folder must be private.")
+    for name in ("chatgpt.jsonl", "inventory.jsonl"):
+        path = folder / name
+        if path.is_symlink() or (path.exists() and (
+                not path.is_file() or path.stat().st_uid != os.getuid() or path.stat().st_mode & 0o077)):
+            raise ValueError("Check the privacy of the scan checkpoint files.")
+
+
+def import_rows(database, source, rows):
+    validate_database(database)
     totals = Counter()
     with store.connection(database) as db:
         db.execute(SCHEMA)
@@ -202,12 +224,20 @@ def import_rows(database, source, rows):
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--database", type=Path, default=store.APP / "data" / "workspace.sqlite3")
+    parser.add_argument("--prepare", action="store_true", help="Check the workspace and prepare private checkpoints only.")
     parser.add_argument("--codex", action="store_true")
     parser.add_argument("--codex-root", type=Path, default=Path.home() / ".codex")
     parser.add_argument("--chatgpt", type=Path)
     parser.add_argument("--chatgpt-inventory", type=Path)
     parser.add_argument("--defer-unreadable", action="store_true")
     args = parser.parse_args()
+    if args.prepare:
+        try:
+            prepare_scan(args.database)
+        except (ValueError, OSError, sqlite3.Error):
+            parser.error("Open the correct app folder and verify that its local workspace is private and initialized.")
+        print("Workspace ready.")
+        return
     if not (args.codex or args.chatgpt):
         parser.error("Choose at least one conversation source.")
     if args.chatgpt:

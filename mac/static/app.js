@@ -1045,13 +1045,13 @@ async function conversationView(id) {
 }
 
 async function libraryScanView() {
-  const { prompt, report } = await api("library-scan");
+  const { prompt, report, custom_database } = await api("library-scan");
   const copyField = element("textarea", { readonly: true, rows: 5, "aria-label": "Scan prompt" }, prompt);
   const manual = element("details", {}, element("summary", {}, "View scan prompt"), copyField);
   const copy = button("Copy scan prompt", async () => {
     try {
       await navigator.clipboard.writeText(prompt);
-      announce("Scan prompt copied. Paste it into a new Codex chat.");
+      announce("Prompt copied. Use Open Codex to start a chat in this app’s folder.");
     } catch {
       manual.open = true;
       copyField.focus();
@@ -1064,7 +1064,7 @@ async function libraryScanView() {
     control.disabled = true;
     try {
       await api("library-scan/open", {});
-      announce("Paste the scan prompt into Codex and send it.");
+      announce("Start a local chat in the folder that opened and send the scan prompt.");
     } catch (error) {
       announce(error.message, true);
     } finally {
@@ -1078,9 +1078,11 @@ async function libraryScanView() {
       element("section", { class: "panel" },
         sectionHead("Start a scan"),
         element("ol", { class: "scan-steps" },
-          element("li", {}, "Copy the scan prompt."),
-          element("li", {}, "Open your signed-in Codex app, start a chat, and send the prompt."),
+          element("li", {}, "Copy the prompt. It contains no personal file paths."),
+          element("li", {}, "Click Open Codex. Start a local chat in this app’s folder and send the prompt."),
           element("li", {}, "Return here when Codex finishes and refresh the results.")),
+        custom_database && element("p", { class: "aside-copy" },
+          "Custom database in use. Confirm the local scanner’s database setting before scanning. The prompt does not specify a destination."),
         element("div", { class: "row-actions" }, copy, open), manual,
         element("p", { class: "aside-copy" }, "If Codex cannot access ChatGPT history, use Import JSON with the conversation files from your export.")),
       element("section", { class: "panel" },

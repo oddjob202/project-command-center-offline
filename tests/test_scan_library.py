@@ -12,6 +12,34 @@ import store
 
 
 class LibraryScanTest(unittest.TestCase):
+    def test_prepare_checks_the_local_database_before_accessing_history(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            db = root / "app folder" / "data" / "workspace.sqlite3"
+            with self.assertRaises(ValueError):
+                scan_library.prepare_scan(db)
+            self.assertFalse(db.parent.exists())
+            store.prepare(db)
+            before = db.read_bytes()
+            scan_library.prepare_scan(db)
+            private = db.parent / "library-scan"
+            self.assertEqual(private.stat().st_mode & 0o777, 0o700)
+            self.assertEqual(list(private.iterdir()), [])
+            (private / "chatgpt.jsonl").symlink_to(root / "elsewhere")
+            with self.assertRaises(ValueError):
+                scan_library.prepare_scan(db)
+            self.assertEqual(before, db.read_bytes())
+
+    def test_prepare_refuses_an_unrelated_database(self):
+        with tempfile.TemporaryDirectory() as directory:
+            db = Path(directory) / "workspace.sqlite3"
+            db.touch(mode=0o600)
+            with sqlite3.connect(db) as other:
+                other.execute("CREATE TABLE other(id INTEGER)")
+            with self.assertRaises(ValueError):
+                scan_library.prepare_scan(db)
+            self.assertFalse((db.parent / "library-scan").exists())
+
     def test_rollout_includes_visible_roles_and_excludes_runtime_items(self):
         def record(role, *parts, item_id=None):
             return json.dumps({"type": "response_item", "payload": {

@@ -167,8 +167,13 @@ class WorkspaceTest(unittest.TestCase):
         self.assertEqual(overview["projects"], [])
         scan = self.get("/api/library-scan")
         self.assertEqual(scan["report"], [])
-        self.assertIn(str(self.db), scan["prompt"])
-        self.assertIn(str(store.APP / "SCAN-WITH-CODEX.md"), scan["prompt"])
+        self.assertTrue(scan["custom_database"])
+        self.assertEqual(scan["prompt"], (
+            "Scan my ChatGPT and Codex libraries using the included SCAN-WITH-CODEX.md workflow. "
+            "Save everything to this workspace’s local database and report coverage."
+        ))
+        self.assertNotIn(str(self.db), json.dumps(scan))
+        self.assertNotIn(str(store.APP), json.dumps(scan))
         self.assertEqual(self.request("/data/workspace.sqlite3")[0], 404)
 
     def add_project(self, title="Harbor Atlas", parent=None):
