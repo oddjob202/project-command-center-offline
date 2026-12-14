@@ -1,6 +1,7 @@
 """Run Project Command Center on the Mac's loopback interface."""
 
 import argparse
+import fcntl
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -9,12 +10,43 @@ from pathlib import Path
 from secrets import token_urlsafe
 import signal
 import shutil
+import socket
 import sqlite3
 import subprocess
 import sys
 from tempfile import TemporaryFile
 from urllib.parse import parse_qs, quote, urlencode, urlsplit
 
+import update_boot
+
+
+def _installation():
+    # Acquire before importing any managed module other than the fixed recovery
+    # code. A second portable server can read the app but prevents an update.
+    if hasattr(sys, "_cc_restart"):
+        return sys._cc_restart
+    root = Path(__file__).resolve().parent
+    fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+    fcntl.flock(fd, fcntl.LOCK_SH)
+    if os.path.lexists(root / ".cc-updates" / "pending.json"):
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if update_boot.recover(root):
+            # This script itself might have been replaced. Re-read it.
+            os.environ["CC_RECOVERED"] = "1"
+            os.execv(sys.executable, [sys.executable, "-B", str(root / "command_center.py"), *sys.argv[1:]])
+        fcntl.flock(fd, fcntl.LOCK_SH)
+    return fd, None, "recovered" if os.environ.pop("CC_RECOVERED", "") else "normal"
+
+
+if __name__ == "__main__":
+    _app_fd, _listener, _startup = _installation()
+else:
+    _app_fd, _listener, _startup = None, None, "normal"
+
+
+import update_feed
+import update_install
+import update_manager
 import appearance
 import codex_desktop
 import codex_folders
@@ -31,6 +63,8 @@ from scan.receive import library_lock
 import store
 
 STATIC = {
+    "/updates.js": ("updates.js", "text/javascript; charset=utf-8"),
+    "/updates.css": ("updates.css", "text/css; charset=utf-8"),
     "/guide.html": ("guide.html", "text/html; charset=utf-8"),
     "/": ("index.html", "text/html; charset=utf-8"),
     "/theme.css": ("theme.css", "text/css; charset=utf-8"),
@@ -134,8 +168,21 @@ class Server(ThreadingHTTPServer):
     def __init__(self, port, database, project_root=codex_folders.DEFAULT_ROOT):
         self.libraries = library_storage.Libraries(database)
         self.project_root = Path(os.path.abspath(project_root))
-        super().__init__(("127.0.0.1", port), Handler)
+        self.pending_update = None
+        self.updates = update_manager.Manager(database)
+        super().__init__(("127.0.0.1", port), Handler, bind_and_activate=_listener is None)
+        if _listener is not None:
+            self.socket.close()
+            self.socket = socket.socket(fileno=os.dup(_listener))
+            self.server_address = self.socket.getsockname()
+            self.server_name, self.server_port = self.server_address
+            if self.server_address != ("127.0.0.1", port):
+                raise ValueError("Update listener mismatch.")
         self.authority = f"127.0.0.1:{self.server_port}"
+
+
+    def queue_update(self, version, archive):
+        self.pending_update = version, archive
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -195,6 +242,20 @@ class Handler(BaseHTTPRequestHandler):
                 name, mime = STATIC[target.path]
                 self.respond(200, (store.APP / "static" / name).read_bytes(), mime, guide=name == "guide.html")
                 return
+
+            if target.path == "/api/updates" or target.path.startswith("/api/updates/"):
+                if target.query:
+                    raise RequestError(400, "Updates apply to the running app only.")
+                self.server.libraries.get("").check()
+                if not write and target.path == "/api/updates":
+                    return self.json(self.server.updates.status())
+                if write and target.path.startswith("/api/updates/"):
+                    try:
+                        action = target.path[len("/api/updates/"):]
+                        return self.json(self.server.updates.post(action, json.loads(self.read_body(1024))))
+                    except update_manager.Problem as error:
+                        raise RequestError(409, str(error)) from None
+                raise RequestError(404, "Unknown update action.")
 
             # Sharing uses the running installation's code only. Never open
             # the selected library or accept a source or destination path.
@@ -651,8 +712,74 @@ class Handler(BaseHTTPRequestHandler):
         return {"ok": True}
 
 
+# Run the candidate in a clean interpreter. Keep both the native launcher's
+# child PID and the listening socket, even if a rollback needs a second exec.
+_RESTART = """
+import os, runpy, sys
+from pathlib import Path
+root, lock, listener, mode, restart_code = sys.argv[1:6]
+sys.path.insert(0, root)
+import update_boot
+sys._cc_restart = int(lock), int(listener), mode
+args = sys.argv[6:]
+sys.argv = [str(Path(root) / "command_center.py"), *args]
+try:
+    runpy.run_path(sys.argv[0], run_name="__main__")
+except BaseException:
+    if mode == "trial" and update_boot.recover(Path(root)):
+        os.execv(sys.executable, [sys.executable, "-I", "-B", "-S", "-c", restart_code,
+                 root, lock, listener, "recovered", restart_code, *args])
+    raise
+"""
+
+
+def _install(server, parent):
+    import storage_manager
+
+    version, archive = server.pending_update
+    server.pending_update = None
+    storage = server.libraries.get("")
+    # The accept loop is paused. Let all in-flight writes finish first.
+    server._threads.join()
+    if len(server.libraries.opened) != 1:
+        raise update_feed.Problem("Reopen just this library before installing an update.")
+    with storage_manager._guard:
+        if storage_manager._active is not None:
+            raise update_feed.Problem("Wait for the storage operation to finish, then try again.")
+    storage.check()
+    code = server.pinned or scan_library.workspace_code(storage.root, storage.database)
+    scan_library.verify_destination(storage.root, storage.database, code)
+    args = ["--workspace", code, "--port", str(server.server_port), "--project-root", str(server.project_root)]
+    if parent is not None:
+        args.extend(["--parent-pid", str(parent)])
+    listener = server.fileno()
+    try:
+        fcntl.flock(_app_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        with library_lock(storage.database.parent / "library-scan"):
+            transaction = update_install.stage(storage.root, storage.database, version, archive)
+            storage.check()
+            scan_library.verify_destination(storage.root, storage.database, code)
+            if not os.path.samestat(os.fstat(_app_fd), storage.root.stat()):
+                raise ValueError("The installation changed.")
+            update_boot.apply(storage.root, *transaction)
+            try:
+                os.set_inheritable(_app_fd, True)
+                os.set_inheritable(listener, True)
+                os.execv(sys.executable, [sys.executable, "-I", "-B", "-S", "-c", _RESTART,
+                         str(storage.root), str(_app_fd), str(listener), "trial", _RESTART, *args])
+            except BaseException:
+                update_boot.recover(storage.root)
+                raise
+    except BlockingIOError:
+        raise update_feed.Problem("Close other launches of this copy and wait for sync to finish.") from None
+    finally:
+        os.set_inheritable(_app_fd, False)
+        os.set_inheritable(listener, False)
+        fcntl.flock(_app_fd, fcntl.LOCK_SH)
+
+
 def serve_managed(server, parent):
-    """Finish in-flight writes, including a sync, when the app quits or crashes."""
+    """Finish in-flight writes before quitting or switching versions."""
     stopping = False
 
     def stop(*_):
@@ -661,9 +788,20 @@ def serve_managed(server, parent):
 
     signal.signal(signal.SIGTERM, stop)
     server.daemon_threads = False
-    server.timeout = 0.5
-    while not stopping and os.getppid() == parent:
-        server.handle_request()
+    server.timeout = 0.4
+    server.updates.start()
+    try:
+        while not stopping and (parent is None or os.getppid() == parent):
+            server.handle_request()
+            if server.pending_update and server.updates.status()["state"] == "restarting":
+                try:
+                    _install(server, parent)
+                except update_feed.Problem as error:
+                    server.updates.failed(str(error))
+                except Exception:
+                    server.updates.failed("Update stopped. Check your library drive and app files.")
+    finally:
+        server.updates.close()
 
 
 def main():
@@ -695,10 +833,20 @@ def main():
                 image_library.refresh(db)
         with Server(options.port, database, options.project_root.expanduser()) as server:
             server.pinned = options.workspace
-            if options.workspace:
+            if options.workspace and _startup == "normal":
                 # Never create a replacement database or run a scan at login.
                 with server.libraries.get("").connection() as db:
                     image_library.prepare(db, None)
+            if server.libraries.get("").standard and _app_fd is not None:
+                server.updates = update_manager.Manager(database, server.queue_update)
+            if _startup == "recovered":
+                server.updates.failed("The update did not finish. Your previous version was restored.")
+            if _startup == "trial":
+                update_boot.confirm(store.APP)
+            if _listener is not None:
+                os.close(_listener)
+                os.set_inheritable(_app_fd, False)
+                fcntl.flock(_app_fd, fcntl.LOCK_SH)
             print(f"Project Command Center is ready at http://{server.authority}", flush=True)
             if options.open_browser:
                 try:
@@ -706,10 +854,7 @@ def main():
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 except OSError:
                     print("Open the local address above in your browser.", flush=True)
-            if options.parent_pid is not None:
-                serve_managed(server, options.parent_pid)
-            else:
-                server.serve_forever()
+            serve_managed(server, options.parent_pid)
     except KeyboardInterrupt:
         return 0
     except (OSError, ValueError, sqlite3.Error) as error:

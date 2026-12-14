@@ -29,6 +29,8 @@ The Mac server listens on `127.0.0.1`. The local database is unencrypted. ChatGP
 
 ## Updates
 
-**v1.2.0** includes a [visual walkthrough](guide/README.md), [appearance controls](guide/README.md#appearance) and [storage recovery](guide/README.md#5-storage). New builds roll out through [GitHub Releases](https://github.com/oddjob202/project-command-center-offline/releases). There’s no built-in updater. Quit the app, back up your library and follow the release notes. Always extract downloads separately. Never replace a populated folder.
+**v1.3.0** adds [App updates](guide/README.md#app-updates). Command Center checks the public GitHub release daily while open. Choose **Update to…** to verify a signed download, back up the app and database, test against a copy, and restart at the same address. You can switch off automatic checks.
+
+**Coming from v1.2.0?** This first upgrade needs a [one-time manual step](https://github.com/oddjob202/project-command-center-offline/releases/tag/v1.3.0). Always unzip into a separate folder. Keep your original library intact.
 
 [Original portable HTML edition · v1.0.0](https://github.com/oddjob202/project-command-center-offline/releases/download/v1.0.0/project-command-center-offline.zip) · [Mac manual](mac/README.md)

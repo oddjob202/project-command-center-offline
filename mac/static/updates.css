@@ -1,0 +1,65 @@
+#updates-open { gap: 9px; }
+#updates-open svg { flex: none; }
+#updates-banner {
+  margin: 16px 18px 0;
+  padding: 16px;
+  background: var(--panel);
+  border: 1px solid #269dff;
+  border-radius: var(--radius);
+  overflow-wrap: anywhere;
+}
+#updates-banner:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+#updates-banner .button { flex: none; max-width: 100%; }
+#updates-banner [hidden], #updates-dialog [hidden] { display: none; }
+
+body:has(#updates-dialog[open]) { overflow: hidden; }
+#updates-dialog {
+  width: min(448px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 22px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  border-radius: 22px;
+  border-color: var(--edge);
+  box-shadow: 0 20px 60px #05081855;
+}
+#updates-dialog::backdrop { background: #080d18a6; }
+#updates-dialog .overline {
+  color: var(--accent);
+  letter-spacing: .13em;
+  font-size: 12px;
+  font-weight: 650;
+}
+#updates-title { margin: 6px 0; outline: none; }
+#updates-version { border-bottom: 1px solid var(--edge); padding-bottom: 17px; margin-bottom: 12px; }
+#updates-dialog label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  font-weight: 550;
+  cursor: pointer;
+}
+#updates-auto { margin: 0; width: 16px; height: 16px; accent-color: var(--accent); }
+#updates-status, #updates-error:not(:empty) { margin-top: 12px; }
+#updates-error { color: #ffcaad; }
+#updates-install { width: 100%; margin-top: 10px; }
+.updates-actions { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+@media (max-width: 620px), (pointer: coarse) {
+  #updates-dialog .button, #updates-dialog label, #updates-banner .button, #updates-open { min-height: 44px; }
+}
+@media (max-width: 620px) {
+  #updates-open { margin-bottom: 12px; }
+  #updates-banner:not([hidden]) { margin: 12px 15px 0; display: grid; }
+}
+@media (max-height: 510px) {
+  #updates-dialog { padding: 14px 18px; }
+  #updates-version { padding-bottom: 8px; margin-bottom: 4px; }
+  #updates-status, #updates-install, .updates-actions { margin-top: 6px; }
+}

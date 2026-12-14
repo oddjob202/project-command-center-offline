@@ -12,8 +12,10 @@ chatgpt-images/
 conversations*.json
 .env*
 *.pem
+!/mac/update-key.pem
 __pycache__/
 .DS_Store
 dist/
 Share/
 *.app/
+.cc-updates/

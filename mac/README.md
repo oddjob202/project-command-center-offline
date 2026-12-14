@@ -28,6 +28,16 @@ The three counters start at zero. Click the title on the artwork to name the wor
 
 ![Fresh install with the launch choices and an empty sidebar](guide/start.jpg)
 
+### App updates and independent test copies
+
+**App updates** shows the installed version. Command Center checks the public GitHub release on first launch and daily while running. The request includes the app version. Your chats, files, workspace ID and account details stay on this Mac. You can turn off automatic checks or choose **Check now**. For offline startup, set `CC_NO_UPDATE_CHECK=1` before launching.
+
+Save edits and finish any sync or storage operation. Click **Update to…** once. Command Center verifies the signed download, backs up the app files and database, tests the new code on a separate database copy, and restarts at the same address. Keep the drive connected. An interrupted installation rolls back on launch. Local edits to managed files or an incompatible package stop installation.
+
+Keep the private backups in `.cc-updates` beside **Launch.command**. In Finder, press **Command-Shift-.** to show hidden files. Each release folder contains `previous` and `workspace.sqlite3`. Linked originals and storage recovery archives stay in place. Keep an independent backup of the drive. The updater covers this folder’s app files. A separate installed Mac launcher or a release that changes the package layout needs a manual upgrade.
+
+For a blank test, extract the [Mac ZIP](https://github.com/oddjob202/project-command-center-offline/releases/latest) to its own private folder. Open its **Launch.command** and use the separate address it prints. Skip installing another Dock app. Keep the test unsynced to leave it blank. Both copies run under the same Mac account and can access the same folders if you select them. Updates apply to the copy you launched.
+
 ### Open from the Dock
 
 Drag **Launch.command** from the library folder in Finder to the files side of the Dock divider, beside the Trash. Leave the original file in its folder. [See where to place the shortcut](static/guide.html#dock).

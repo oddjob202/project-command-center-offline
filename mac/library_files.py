@@ -9,6 +9,8 @@ import stat
 import appearance
 
 FILES = (
+    "update_boot.py", "update_feed.py", "update_manager.py", "update_install.py",
+    "update-key.pem", "update-manifest.json", "static/updates.js", "static/updates.css",
     "START HERE.txt", "SETUP.md", "SETUP-PROMPT.txt", "Visual Setup Guide.html", "share_package.py", "static/share.css",
     "mac/main.swift", "mac/LibraryService.swift", "mac/build.sh", "mac/icon-build.sh", "mac/icon/render.swift",
     "storage_inventory.py", "storage_transfer.py", "storage_metadata.py", "storage_manager.py",

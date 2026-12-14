@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="/appearance.css">
 <link rel="stylesheet" href="/storage-manager.css">
 <link rel="stylesheet" href="/share.css">
+<link rel="stylesheet" href="/updates.css">
 <script src="/appearance.js" defer></script>
 <script src="/share.js" defer></script>
 <script src="/discovery.js" defer></script>
@@ -16,6 +17,7 @@
 <script src="/storage-manager.js" defer></script>
 <script src="/recovery.js" defer></script>
 <script src="/app.js" defer></script>
+<script src="/updates.js" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -24,6 +26,12 @@
     <a class="brand" href="#overview">
       <span class="brand-mark" aria-hidden="true">⌘</span><span><span id="brand-title">Command Center</span><small>Project workspace</small></span>
     </a>
+    <button type="button" class="button" id="updates-open" aria-label="App updates" aria-haspopup="dialog" aria-controls="updates-dialog">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 16V4m-5 5 5-5 5 5M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>
+      </svg>
+      App updates
+    </button>
     <nav id="navigation" class="primary-nav" aria-label="Workspace"></nav>
     <nav id="codex-folders" class="codex-sidebar" aria-label="Codex folders"></nav>
     <div class="sidebar-foot"><span class="live-dot" aria-hidden="true"></span>Local workspace</div>
@@ -49,10 +57,34 @@
       </div>
       <blank-download></blank-download>
     </header>
+    <section id="updates-banner" aria-label="Command Center update" hidden>
+      <div role="status">
+        <strong id="updates-headline"></strong>
+        <p class="muted" id="updates-summary"></p>
+      </div>
+      <button type="button" class="button primary" id="updates-now"></button>
+    </section>
     <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
     <main id="main" class="main" tabindex="-1"><p class="muted">Loading workspace…</p></main>
   </div>
 </div>
 <dialog id="appearance" class="dialog appearance-picker" aria-labelledby="appearance-title"></dialog>
+<dialog id="updates-dialog" class="dialog" aria-labelledby="updates-title">
+  <div class="overline">Command Center</div>
+  <h2 id="updates-title" tabindex="-1" autofocus>App updates</h2>
+  <p id="updates-version">Reading the installed version…</p>
+  <label><input id="updates-auto" type="checkbox" disabled> Check GitHub automatically</label>
+  <p class="muted">Checks daily while the app is open. You choose when to install.</p>
+  <div role="status" id="updates-status">
+    <strong id="updates-state"></strong>
+    <p class="muted" id="updates-detail"></p>
+  </div>
+  <p role="alert" id="updates-error"></p>
+  <button type="button" class="button primary" id="updates-install" hidden></button>
+  <div class="updates-actions">
+    <button type="button" class="button" id="updates-check">Check now</button>
+    <button type="button" class="button" id="updates-done">Done</button>
+  </div>
+</dialog>
 </body>
 </html>

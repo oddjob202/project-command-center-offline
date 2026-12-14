@@ -1,6 +1,6 @@
 # Command Center for Mac
 
-[Start](#1-start) · [Codex](#2-codex) · [Images](#3-images) · [ChatGPT](#4-chatgpt) · [Storage](#5-storage) · [Appearance](#appearance)
+[Start](#1-start) · [Codex](#2-codex) · [Images](#3-images) · [ChatGPT](#4-chatgpt) · [Storage](#5-storage) · [Appearance](#appearance) · [App updates](#app-updates)
 
 [Download the latest Mac ZIP](https://github.com/oddjob202/project-command-center-offline/releases/latest/download/project-command-center-mac.zip) and open **Visual Setup Guide.html** for the interactive version. Tap a numbered outline to highlight its instruction. Check off steps as you finish. Progress stays in your browser when local storage is available. Use **Enlarge example** for a closer look or **Outline color** to change the electric blue highlights. The screenshots below use a sample library.
 
@@ -39,5 +39,13 @@ Start with one eligible, idle Codex work folder. Save and close its files. Check
 Click the banner on **Overview** to pair a scene with a palette. **Advanced colors** adjusts the backdrop and accent. **Color only** shows the [animated atom](atom.gif).
 
 ![Lantern Bend artwork paired with the Black Cherry palette, backdrop swatches and accent controls.](appearance.jpg)
+
+## App updates
+
+Open **App updates** below the workspace name. Choose **Check now** or leave daily checks on. Save edits and finish any sync or storage move before installing. When a release is available, choose **Update to…** once. Keep the library drive connected through restart.
+
+![The App updates window with the installed version, automatic check setting and Check now button.](updates.png)
+
+**Testing a blank build?** Extract it into its own folder and open its **Launch.command**. Keep the new library unsynced to leave it empty. The installed Mac app still opens your original library.
 
 [Back to Project Command Center](../README.md) · [Mac manual](../mac/README.md)
