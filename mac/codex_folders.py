@@ -105,17 +105,24 @@ def listing(db, root):
     ]
 
 
-def choose_folder():
+def choose_folder(*, library=False, existing=False):
     if not PICKER_LOCK.acquire(blocking=False):
         raise FolderError(409, "A folder picker is already open on this Mac.")
+    script = FOLDER_PICKER
+    if existing:
+        script = script.replace("Choose a folder to add to Command Center.",
+                                "Open a Command Center library. Select the folder containing Launch.command and data.")
+    elif library:
+        script = script.replace("Choose a folder to add to Command Center.",
+                                "Choose where to create your new library folder.")
     try:
         result = subprocess.run(
-            ["/usr/bin/osascript", "-e", FOLDER_PICKER],
+            ["/usr/bin/osascript", "-e", script],
             check=True, timeout=180, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             text=True, encoding="utf-8",
         )
     except (OSError, subprocess.SubprocessError) as error:
-        raise FolderError(503, "The macOS folder picker could not finish. You can enter the folder path instead.") from error
+        raise FolderError(503, "The macOS folder picker could not finish. Please try again.") from error
     finally:
         PICKER_LOCK.release()
     return result.stdout.rstrip("\r\n")
@@ -136,7 +143,8 @@ def attach(db, value):
         raise FolderError(400, "Choose a folder.")
 
     identity = (info.st_dev, info.st_ino)
-    db.execute("BEGIN IMMEDIATE")
+    if not db.in_transaction:
+        db.execute("BEGIN IMMEDIATE")
     for row in db.execute("SELECT * FROM codex_folders"):
         if row["path"] != str(path):
             try:

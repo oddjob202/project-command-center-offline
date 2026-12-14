@@ -1,0 +1,100 @@
+blank-download, setup-prompt { display: block; min-width: 0; }
+.topbar blank-download { flex: none; }
+.cc-share-dialog, setup-prompt, blank-download {
+  --sh-bg: #202c3b; --sh-field: #16212e; --sh-text: #f5f8fd; --sh-accent: #a1e4d1;
+  --sh-line: #46576c; --sh-muted: #c5d1e1;
+  color: var(--sh-text);
+  font: 16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+}
+.cc-share-dialog {
+  width: min(610px, calc(100vw - 28px));
+  max-width: none;
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--sh-line);
+  border-radius: 18px;
+  background: var(--sh-bg);
+  padding: clamp(16px, 3.6vw, 25px);
+  box-shadow: 0 28px 90px #0007;
+  text-align: left;
+}
+.cc-share-close {
+  float: right;
+  background: transparent;
+  color: var(--sh-muted);
+  border: 0;
+  margin: -10px -10px 0 8px;
+  width: 44px;
+  height: 44px;
+  font: 400 25px/1 -apple-system, sans-serif;
+  cursor: pointer;
+  border-radius: 10px;
+}
+.cc-share-close:hover { background: var(--sh-line); }
+.cc-share-dialog::backdrop { background: #090f1dc4; }
+body:has(.cc-share-dialog[open]) { overflow: hidden; }
+.cc-share-dialog h2 { margin: 6px 0 8px; font-size: clamp(23px, 4vw, 28px); line-height: 1.15; letter-spacing: -.035em; }
+.cc-share-dialog h3 { margin: 18px 0 4px; font-size: 19px; }
+.cc-share-dialog p { color: var(--sh-muted); margin: 0 0 14px; font-size: 15px; }
+.cc-share-dialog .cc-share-badge { color: var(--sh-accent); margin: 0; font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: .1em; }
+.cc-share-file, .cc-share-text {
+  width: 100%;
+  background: var(--sh-field);
+  border: 1px solid var(--sh-line);
+  border-radius: 12px;
+  color: var(--sh-text);
+  padding: 14px 16px;
+  overflow-wrap: anywhere;
+}
+.cc-share-file p { margin: 3px 0 12px; font-size: 14px; }
+.cc-share-text { display:block; font: inherit; margin: 0 0 12px; min-height: 8em; resize: vertical; }
+.cc-share-actions, .cc-share-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.cc-share-footer { justify-content: space-between; border-top: 1px solid var(--sh-line); padding-top: 14px; margin-top: 18px; }
+.cc-share-action, .cc-share-guide {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  color: var(--sh-text);
+  border: 1px solid var(--sh-line);
+  background: #34465e;
+  font: 650 15px/1.25 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  text-decoration: none;
+  border-radius: 10px;
+  padding: 10px 15px;
+  cursor: pointer;
+}
+.cc-share-action.strong { background: var(--sh-accent); border-color: transparent; color: #132d33; }
+.cc-share-guide { background: transparent; color: var(--sh-accent); padding: 0; border: 0; }
+.cc-share-open { gap: 8px; background: #303b4b; }
+.cc-share-open::before {
+  content: ""; width: 16px; height: 18px; display: inline-block;
+  background: currentColor;
+  clip-path: polygon(0 40%,25% 40%,25% 49%,10% 49%,10% 91%,90% 91%,90% 49%,75% 49%,75% 40%,100% 40%,100% 100%,0 100%,0 40%,50% 40%,50% 40%,45% 40%,45% 16%,28% 30%,21% 24%,50% 0,79% 24%,72% 30%,55% 16%,55% 67%,45% 67%,45% 40%);
+}
+.cc-share-action:hover { filter: brightness(1.12); text-decoration: none; }
+.cc-share-action:disabled { cursor: wait; opacity: .65; }
+.cc-share-action:focus-visible, .cc-share-guide:focus-visible, .cc-share-text:focus-visible { outline: 3px solid #b9c8fc; outline-offset: 3px; }
+.cc-share-status:empty { display: none; }
+p.cc-share-status { margin: 12px 0 0; color: var(--sh-accent); font-size: 15px; }
+@media (max-width: 1140px) {
+  .topbar { flex-wrap: wrap; height: auto; padding-block: 10px; gap: 8px; }
+  .topbar .search { flex: 1 1 0; }
+  .topbar blank-download { order: 1; }
+  .topbar .topbar-actions { order: 2; width: 100%; }
+}
+@media (max-width: 480px) {
+  .cc-share-file, .cc-share-text { padding: 12px; }
+  .cc-share-file strong { font-size: 15px; }
+  .cc-share-actions .cc-share-action { flex: 1 1 auto; font-size: 14px; padding-inline: 9px; }
+  .cc-share-text { font-size: 16px; }
+  .cc-share-open { padding-inline: 10px; }
+}
+@supports (field-sizing: content) {
+  .cc-share-text { field-sizing: content; min-height: 6em; }
+}
+@media print {
+  blank-download, .cc-share-actions, .cc-share-dialog { display:none; }
+  setup-prompt .cc-share-text { min-height: 12em; }
+}

@@ -168,9 +168,12 @@ class WorkspaceTest(unittest.TestCase):
         scan = self.get("/api/library-scan")
         self.assertEqual(scan["report"], [])
         self.assertTrue(scan["custom_database"])
+        code = overview["sync_workspace"]
+        self.assertRegex(code, r"^[0-9a-f]{16}$")
         self.assertEqual(scan["prompt"], (
-            "Scan my ChatGPT and Codex libraries using the included SCAN-WITH-CODEX.md workflow. "
-            "Save everything to this workspace’s local database and report coverage."
+            f"Follow SCAN-WITH-CODEX.md. Verify workspace {code} before reading any history. "
+            "Stop if verification fails. Otherwise scan my ChatGPT and Codex libraries, "
+            "save them locally and report coverage."
         ))
         self.assertNotIn(str(self.db), json.dumps(scan))
         self.assertNotIn(str(store.APP), json.dumps(scan))

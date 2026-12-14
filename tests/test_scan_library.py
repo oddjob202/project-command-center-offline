@@ -129,7 +129,7 @@ class LibraryScanTest(unittest.TestCase):
                 {"id": "fixture-1", "state": "failed", "messages": []},
             ]
             path.write_text("".join(json.dumps(row) + "\n" for row in entries))
-            self.assertEqual(list(scan_library.chatgpt_rows(path)), [entries[1]])
+            self.assertEqual(list(scan_library.chatgpt_rows(path)), [dict(entries[1], update_time=0)])
 
 
     def test_rate_limited_inventory_preserves_available_text(self):

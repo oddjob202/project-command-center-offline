@@ -1,0 +1,29 @@
+COMMAND CENTER   /   MAC
+
+First, open Visual Setup Guide.html. You can read it offline.
+
+Choose a permanent private location for this entire unzipped folder. If you
+plan to move Codex work folders off your Mac, use a writable external APFS
+drive for this library before you first launch it. Avoid shared and cloud
+folders. Keep the drive connected while using the app.
+
+WITH CODEX
+
+Open this unzipped folder as a project in Codex on your Mac. Start a new
+chat, paste the contents of SETUP-PROMPT.txt, and send. Codex can build
+the Mac app here if you have the tools, or start the portable version.
+
+WITHOUT CODEX
+
+Double-click Launch.command. Leave Terminal open while you use the app.
+The portable version needs Python 3.9 or newer with SQLite FTS5. See
+README.md for help. Only run software you trust.
+
+CHECK YOUR NEW LIBRARY
+
+Your first dashboard should be empty. Sync now reads your local Codex
+library. To add images and ChatGPT conversations or plan a move, follow
+the visual guide. Check the account and destination before any import.
+
+Keep the original ZIP for sharing. After launch, the extracted folder
+holds your private data. To share a new blank copy, use Share in the app.

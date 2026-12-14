@@ -2,6 +2,15 @@
 set -eu
 cd -- "${0:A:h}"
 umask 077
+# The per-user Mac app is bound to one specific library. Keep other copies
+# and explicit command-line invocations independent.
+pcc_app="$HOME/Applications/Command Center.app"
+if [[ $# == 0 && -d "$pcc_app" ]]; then
+    pcc_root="$(/usr/libexec/PlistBuddy -c 'Print :LibraryRoot' "$pcc_app/Contents/Info.plist" 2>/dev/null || true)"
+    if [[ "$pcc_root" == "$PWD" ]]; then
+        exec /usr/bin/open "$pcc_app"
+    fi
+fi
 pcc_python=""
 for pcc_candidate in "$(command -v python3 || true)" /opt/homebrew/bin/python3 /usr/local/bin/python3 /usr/bin/python3; do
     [[ -n "$pcc_candidate" && -x "$pcc_candidate" ]] || continue

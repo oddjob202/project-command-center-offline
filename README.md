@@ -1,33 +1,34 @@
 # Project Command Center
 
-Keep project notes, ChatGPT conversations, Codex threads and images together on your own computer. Each download starts empty.
+Find the chat, folder and images behind a project in one place on your Mac. Each download opens with an empty library. You choose what to bring in.
 
-**[Download for Mac](https://github.com/oddjob202/project-command-center-offline/releases/download/v1.1.1/project-command-center-mac.zip)** · [Illustrated setup guide](mac/README.md) · [All downloads](https://github.com/oddjob202/project-command-center-offline/releases)
+**[Download the latest Mac ZIP](https://github.com/oddjob202/project-command-center-offline/releases/latest/download/project-command-center-mac.zip)** · [See the setup guide](guide/README.md) · [Releases](https://github.com/oddjob202/project-command-center-offline/releases)
 
-![A fresh Mac workspace with Scan with Codex, Import JSON and New project](mac/guide/start.jpg)
+[![The first setup screen highlights the folder to open, the Codex prompt and the three empty library counters.](guide/start.jpg)](guide/README.md)
 
-### Which edition should I use?
+## Start on your Mac
 
-| | [Mac app](https://github.com/oddjob202/project-command-center-offline/releases/download/v1.1.1/project-command-center-mac.zip) | [Portable HTML](https://github.com/oddjob202/project-command-center-offline/releases/download/v1.0.0/project-command-center-offline.zip) |
-| --- | --- | --- |
-| Open | Unzip and double-click **Launch.command** | Unzip and open **Project Command Center - Share.html** |
-| Conversations | Scan with a compatible signed-in Codex app or import JSON | Import a ChatGPT export or paste a chat |
-| Images | ChatGPT export ZIP or local image folders | ChatGPT export ZIP |
-| Local project folders | Link existing folders, open in Finder or Codex | Browser-only workspace |
-| Save | Automatic, in a local SQLite database and data folder | Use **Save vault** and keep the password |
+1. Unzip into a private folder outside cloud sync. If you plan to move Codex work folders off your Mac, put the whole library on a writable external APFS drive before launch.
+2. Open **Visual Setup Guide.html**. It works offline. Choose **Copy prompt** and paste it into a new Codex chat in the extracted folder.
+3. Check for three zeros on **Overview**. Use **Sync now** for local Codex work. [ChatGPT conversations](guide/README.md#4-chatgpt) and [images](guide/README.md#3-images) have separate setup steps.
 
-### Set up a Mac
+<details>
+<summary>Copy the same setup prompt here</summary>
 
-1. [Download the Mac ZIP](https://github.com/oddjob202/project-command-center-offline/releases/download/v1.1.1/project-command-center-mac.zip). Extract it into a private local folder. Open **Launch.command** and leave Terminal running. The launcher checks for Python 3.9+ with SQLite FTS5 and opens the app in your browser.
-2. Choose **Scan with Codex**, click **Copy scan prompt**, then **Open Codex**. Send the prompt in a local chat in the app folder that opens. Return and click **Refresh results**. You can also use **Import JSON** with extracted ChatGPT conversation files.
-3. Choose **Projects → New project**, then file chats in **Inbox**. Use **+** beside **Codex folders** for your existing directories. Open **Images** for ZIP imports and local image folders.
+```text
+Read SETUP.md and set up this blank Command Center on my Mac. Help me choose a private location first. Use the Mac app if possible, otherwise the portable launcher. Verify the library is empty. Show me how to add Codex folders, generated images and conversations, and how to plan an external drive move with local Git backups. Ask before importing, linking or moving anything.
+```
 
-The [illustrated guide](mac/README.md) covers the difference between a scan and an export, missing text, artwork, backup and restart.
+</details>
 
-### Privacy
+**Without Codex**, double-click **Launch.command** and leave Terminal open while you work in your browser. Both launch options need Python 3.9+ with SQLite FTS5. The [optional Mac app](mac/SETUP.md) also needs macOS 13+, Xcode Command Line Tools with Swift, code signing tools and a free port 8765.
 
-The local Mac server listens on 127.0.0.1. A Codex-assisted scan uses the signed-in desktop service and depends on the history it can access. Manual import works without giving Codex access. The Mac database is unencrypted. Keep the app folder, scan checkpoints, exports and backups private. Send friends the fresh download link.
+## Keep your library private
 
-### Development
+The Mac server listens on `127.0.0.1`. The local database is unencrypted. ChatGPT scans use your signed-in desktop service. Keep the working folder, scan checkpoints, exports and backups private. Send friends the download link or use **Share** to make a fresh blank ZIP.
 
-The Mac source is under [mac](mac/). Run `PYTHONPATH=mac python3 -B -m unittest discover -s tests` from the repository root on macOS. Run `python3 -B tools/package_mac.py` to build a fresh ZIP from an explicit list of public files. The portable HTML download is the original v1.0.0 build.
+## Updates
+
+**v1.2.0** includes a [visual walkthrough](guide/README.md), [appearance controls](guide/README.md#appearance) and [storage recovery](guide/README.md#5-storage). New builds roll out through [GitHub Releases](https://github.com/oddjob202/project-command-center-offline/releases). There’s no built-in updater. Quit the app, back up your library and follow the release notes. Always extract downloads separately. Never replace a populated folder.
+
+[Original portable HTML edition · v1.0.0](https://github.com/oddjob202/project-command-center-offline/releases/download/v1.0.0/project-command-center-offline.zip) · [Mac manual](mac/README.md)

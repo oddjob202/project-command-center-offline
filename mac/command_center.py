@@ -1,45 +1,123 @@
 """Run Project Command Center on the Mac's loopback interface."""
 
 import argparse
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+from secrets import token_urlsafe
+import signal
+import shutil
 import sqlite3
 import subprocess
 import sys
 from tempfile import TemporaryFile
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, quote, urlencode, urlsplit
 
 import appearance
+import codex_desktop
 import codex_folders
+import discovery
 import image_library
 import image_zip
+import library_storage
+import project_sync
+import resume
+import share_package
 from imports import MAX_IMPORT, parse_export, redact
 import scan_library
+from scan.receive import library_lock
 import store
 
 STATIC = {
+    "/guide.html": ("guide.html", "text/html; charset=utf-8"),
     "/": ("index.html", "text/html; charset=utf-8"),
     "/theme.css": ("theme.css", "text/css; charset=utf-8"),
     "/appearance.css": ("appearance.css", "text/css; charset=utf-8"),
     "/appearance.js": ("appearance.js", "text/javascript; charset=utf-8"),
+    "/share.css": ("share.css", "text/css; charset=utf-8"),
+    "/share.js": ("share.js", "text/javascript; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
-    "/moonlit-woodland.jpg": ("moonlit-woodland.jpg", "image/jpeg"),
-    "/redrock-dusk.jpg": ("redrock-dusk.jpg", "image/jpeg"),
+    "/resume.js": ("resume.js", "text/javascript; charset=utf-8"),
+    "/storage-manager.css": ("storage-manager.css", "text/css; charset=utf-8"),
+    "/recovery.js": ("recovery.js", "text/javascript; charset=utf-8"),
+    "/storage-manager.js": ("storage-manager.js", "text/javascript; charset=utf-8"),
+    "/discovery.js": ("discovery.js", "text/javascript; charset=utf-8"),
+    "/project-sync.js": ("project-sync.js", "text/javascript; charset=utf-8"),
+    **{f"/{name}": (name, "image/jpeg") for name in appearance.ARTWORK_FILES.values()},
 }
 MAX_FORM = 128 * 1024
 SOURCE_NAMES = {"", "codex", "chatgpt"}
-SCAN_PROMPT = (
-    "Scan my ChatGPT and Codex libraries using the included SCAN-WITH-CODEX.md workflow. "
-    "Save everything to this workspace’s local database and report coverage."
-)
+
+
+def scan_prompt(code):
+    return (
+        f"Follow SCAN-WITH-CODEX.md. Verify workspace {code} before reading any history. "
+        "Stop if verification fails. Otherwise scan my ChatGPT and Codex libraries, "
+        "save them locally and report coverage."
+    )
 
 
 class RequestError(Exception):
     def __init__(self, status, message):
         self.status = status
         self.message = message
+
+
+def sync_now(storage, payload):
+    """Sync the library bound to this tab, using this server's trusted code."""
+    if not isinstance(payload, dict) or set(payload) != {"workspace"}:
+        raise RequestError(400, "Refresh Command Center before syncing.")
+    database = storage.database
+
+    def verify():
+        storage.check()
+        try:
+            scan_library.verify_destination(storage.root, database, payload["workspace"])
+        except (OSError, RuntimeError, ValueError, sqlite3.Error) as exc:
+            raise RequestError(409, "The library could not be verified. Check Storage and reload this tab.") from exc
+
+    verify()
+    try:
+        with library_lock(database.parent / "library-scan"):
+            verify()
+            codex = Path.home() / ".codex"
+            index = codex / "state_5.sqlite"
+            errors = []
+            chats, folders, images = {}, {}, {}
+            # Preserve successful stages and their timestamps if another source
+            # is offline. Never read the ChatGPT checkpoints on the local path.
+            if index.is_file():
+                try:
+                    chats = scan_library.import_rows(database, "codex", scan_library.codex_rows(codex))
+                except (OSError, ValueError, sqlite3.Error):
+                    errors.append("Codex history")
+                verify()
+                try:
+                    with storage.connection() as db:
+                        folders = codex_desktop.sync_local(db, index)
+                    if folders.get("sidebar_unavailable"):
+                        errors.append("Codex folders")
+                except (OSError, ValueError, sqlite3.Error):
+                    errors.append("Codex folders")
+            else:
+                errors.extend(["Codex history", "Codex folders"])
+            verify()
+            try:
+                storage.prepare_images()
+                with storage.connection() as db:
+                    images = image_library.refresh(db, details=True)
+            except (OSError, ValueError, image_library.ImageError, sqlite3.Error):
+                errors.append("Images")
+            result = dict(codex=chats, folders=folders, images=images, errors=errors,
+                          finished=datetime.now(timezone.utc).isoformat(timespec="seconds"))
+            with storage.connection() as db:
+                db.execute("INSERT OR REPLACE INTO workspace_settings(key,value) VALUES ('last_run.local',?)",
+                           (json.dumps(result),))
+            return result
+    except BlockingIOError as exc:
+        raise RequestError(409, "This library is already syncing. Check View scan results in a moment.") from exc
 
 
 def text_field(payload, key, limit, required=False):
@@ -51,9 +129,10 @@ def text_field(payload, key, limit, required=False):
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
+    pinned = None
 
     def __init__(self, port, database, project_root=codex_folders.DEFAULT_ROOT):
-        self.db_path = database
+        self.libraries = library_storage.Libraries(database)
         self.project_root = Path(os.path.abspath(project_root))
         super().__init__(("127.0.0.1", port), Handler)
         self.authority = f"127.0.0.1:{self.server_port}"
@@ -68,10 +147,12 @@ class Handler(BaseHTTPRequestHandler):
         # Request URLs can contain private search terms.
         return
 
-    def respond(self, status, body, content_type):
+    def respond(self, status, body, content_type, *, guide=False, download=None):
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
+        if download:
+            self.send_header("Content-Disposition", f'attachment; filename="{download}"')
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
@@ -79,6 +160,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Frame-Options", "DENY")
         self.send_header(
             "Content-Security-Policy",
+            "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src data:; base-uri 'none'; frame-ancestors 'none'" if guide else
             "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
             "img-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
         )
@@ -101,31 +183,53 @@ class Handler(BaseHTTPRequestHandler):
             target = urlsplit(self.path)
             if target.netloc or target.scheme:
                 raise RequestError(400, "Invalid request path.")
+            if self.server.pinned:
+                primary = self.server.libraries.get("")
+                if scan_library.workspace_code(primary.root, primary.database) != self.server.pinned:
+                    raise RequestError(409, "The original library is offline or has changed.")
             if write:
                 origin = f"http://{self.server.authority}"
                 if self.headers.get_all("Origin") != [origin] or self.headers.get("X-Command-Center") != "local":
                     raise RequestError(403, "Open Command Center at its local address to make changes.")
+            elif target.path in STATIC:
+                name, mime = STATIC[target.path]
+                self.respond(200, (store.APP / "static" / name).read_bytes(), mime, guide=name == "guide.html")
+                return
+
+            # Sharing uses the running installation's code only. Never open
+            # the selected library or accept a source or destination path.
+            if target.path == "/api/share" or target.path.startswith("/api/share/"):
+                if target.query:
+                    raise RequestError(400, "Share does not take a library or a path.")
+                return self.share(target.path, write)
+
+            query = parse_qs(target.query, keep_blank_values=True, max_num_fields=12)
+            keys = query.pop("library", [""])
+            if len(keys) != 1:
+                raise RequestError(400, "Choose one library.")
+            self.storage = self.server.libraries.get(keys[0])
+            # A library created in Finder may never have run its own launcher.
+            if target.path == "/api/images" or target.path.startswith("/api/images/"):
+                self.storage.prepare_images()
+            if write:
                 if target.path == "/api/images/import-zip":
                     self.json(self.import_image_zip())
                     return
                 limit = {
                     "/api/import": MAX_IMPORT,
+                    "/api/discovery/apply": 2 * 1024 * 1024,
                     "/api/images/assign": 2 * 1024 * 1024,
                 }.get(target.path, MAX_FORM)
                 payload = self.read_body(limit)
-                with store.connection(self.server.db_path) as db:
+                with self.storage.connection() as db:
                     result = self.write_route(db, target.path, payload)
                 self.json(result)
-            elif target.path in STATIC:
-                name, mime = STATIC[target.path]
-                self.respond(200, (store.APP / "static" / name).read_bytes(), mime)
             else:
-                query = parse_qs(target.query, max_num_fields=12)
                 params = {key: values[0] for key, values in query.items()}
-                with store.connection(self.server.db_path) as db:
+                with self.storage.connection() as db:
                     if target.path == "/api/images/file":
                         body, content_type = image_library.image_data(
-                            db, self.server.db_path.parent / "image-thumbnails", params.get("id"),
+                            db, self.storage.database.parent / "image-thumbnails", params.get("id"),
                             params.get("thumbnail") == "1",
                         )
                     else:
@@ -134,7 +238,8 @@ class Handler(BaseHTTPRequestHandler):
                     self.respond(200, body, content_type)
                     return
                 self.json(result)
-        except (RequestError, codex_folders.FolderError, image_library.ImageError) as error:
+        except (RequestError, codex_folders.FolderError, image_library.ImageError,
+                discovery.Problem, project_sync.Problem) as error:
             self.json({"error": error.message}, error.status)
         except (ValueError, RecursionError):
             self.json({"error": "Invalid request."}, 400)
@@ -142,6 +247,25 @@ class Handler(BaseHTTPRequestHandler):
             return
         except (OSError, sqlite3.Error):
             self.json({"error": "A local database or file operation failed."}, 500)
+
+    def share(self, path, write):
+        try:
+            if write:
+                payload = json.loads(self.read_body(1024))
+                if path == "/api/share" and payload == {}:
+                    return self.json(share_package.create(store.APP))
+                if path == "/api/share/reveal" and isinstance(payload, dict) and set(payload) == {"digest"}:
+                    library_storage.reveal(share_package.locate(store.APP, payload["digest"]))
+                    return self.json({"ok": True})
+                raise RequestError(400, "Use Share to create a new blank ZIP.")
+            if path.startswith("/api/share/"):
+                digest = path[len("/api/share/"):]
+                data = share_package.download(store.APP, digest)
+                return self.respond(200, data, "application/zip",
+                                    download=f"Command-Center-Blank-Mac-{digest[:16]}.zip")
+            raise RequestError(405, "Use the Share button to create a blank ZIP.")
+        except share_package.Problem as error:
+            raise RequestError(409, str(error)) from error
 
     def body_length(self):
         lengths = self.headers.get_all("Content-Length")
@@ -168,7 +292,7 @@ class Handler(BaseHTTPRequestHandler):
         remaining = self.body_length()
         if not 0 < remaining <= image_zip.MAX_ARCHIVE_BYTES:
             raise RequestError(413, "Choose a nonempty ZIP file up to 16 GiB.")
-        data_directory = self.server.db_path.parent
+        data_directory = self.storage.database.parent
         with TemporaryFile(dir=data_directory) as archive:
             while remaining:
                 chunk = self.rfile.read(min(remaining, image_zip.CHUNK_BYTES))
@@ -177,14 +301,43 @@ class Handler(BaseHTTPRequestHandler):
                 archive.write(chunk)
                 remaining -= len(chunk)
             archive.seek(0)
-            with store.connection(self.server.db_path) as db:
+            with self.storage.connection() as db:
                 return image_zip.import_images(db, data_directory, archive)
 
     def read_route(self, db, path, params):
+        if path == "/api/storage/recovery":
+            import storage_recovery_api
+            try:
+                return storage_recovery_api.listing(self.storage)
+            except storage_recovery_api.Problem as error:
+                raise RequestError(409, str(error)) from error
+        if path == "/api/storage/inventory":
+            import storage_manager
+            return storage_manager.inventory(self.storage)
+        if path == "/api/mac/status":
+            # Report only the default app's counts. A temporary library opened
+            # in a browser tab must never become the Mac launcher's target.
+            if self.storage is not self.server.libraries.get("") or not self.storage.standard:
+                raise RequestError(409, "This is not the launcher's library.")
+            storage = self.storage
+            return dict(workspace=scan_library.workspace_code(storage.root, storage.database),
+                        conversations=db.execute("SELECT count(*) FROM conversations").fetchone()[0],
+                        projects=len(store.project_ids(db)),
+                        images=db.execute("SELECT count(*) FROM image_assets WHERE available=1").fetchone()[0])
+        if path == "/api/storage":
+            database = self.storage.database
+            return {"folder": self.storage.root.name, "database": library_storage.display_path(database),
+                    "workspace": scan_library.workspace_code(self.storage.root, database),
+                    "database_bytes": database.stat().st_size,
+                    "free_bytes": shutil.disk_usage(database.parent).free,
+                    "standard": self.storage.standard}
         if path == "/api/overview":
             projects = store.all_projects(db)
             return dict(
+                sync_workspace=scan_library.workspace_code(self.storage.root, self.storage.database),
+                resume=resume.current(db),
                 workspace_name=store.workspace_name(db),
+                scan_report=scan_library.read_scan_summary(db),
                 appearance={"selection": appearance.current(db), "themes": appearance.THEMES},
                 projects=projects,
                 codex_folders=codex_folders.listing(db, self.server.project_root),
@@ -198,12 +351,21 @@ class Handler(BaseHTTPRequestHandler):
                 note_kinds=store.NOTE_KINDS,
             )
         if path == "/api/codex-folder":
-            return codex_folders.summary(codex_folders.get(db, params.get("id")), self.server.project_root)
+            folder = codex_folders.summary(codex_folders.get(db, params.get("id")), self.server.project_root)
+            folder["project_id"] = discovery.linked(db).get(folder["id"])
+            return folder
+        if path == "/api/project-sync":
+            db.execute("BEGIN")
+            state, _ = project_sync.overview(db, params.get("id"))
+            code = scan_library.workspace_code(self.storage.root, self.storage.database)
+            return dict(state, workspace=code, prompt=project_sync.prompt(code),
+                        pending=project_sync.pending_count(db, params["id"], state["version"]),
+                        standard=self.storage.standard)
         if path == "/api/library-scan":
             return {
                 "report": scan_library.read_scan_summary(db),
-                "prompt": SCAN_PROMPT,
-                "custom_database": self.server.db_path != store.APP / "data" / "workspace.sqlite3",
+                "prompt": scan_prompt(scan_library.workspace_code(self.storage.root, self.storage.database)),
+                "custom_database": not self.storage.standard,
             }
         if path == "/api/images":
             page = int(params.get("page", "1"))
@@ -251,6 +413,7 @@ class Handler(BaseHTTPRequestHandler):
                 (project["id"],),
             )
             project["notes"] = [dict(row) for row in notes]
+            project["folders"] = discovery.project_folders(db, project["id"])
             project["conversations"] = store.conversations(db, project=project["id"])
             return project
         raise RequestError(404, "Page unavailable.")
@@ -273,6 +436,64 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(payload, dict):
             raise RequestError(400, "Expected a JSON object.")
 
+        if path in ("/api/storage/recovery-plan", "/api/storage/recover", "/api/storage/recovery-reveal"):
+            import storage_recovery_api
+            try:
+                return storage_recovery_api.action(self.storage, path.rsplit("/", 1)[1], payload)
+            except storage_recovery_api.Problem as error:
+                raise RequestError(409, str(error)) from error
+
+        if path in ("/api/storage/inventory", "/api/storage/plan", "/api/storage/move", "/api/storage/reveal"):
+            import storage_manager
+            try:
+                return storage_manager.action(self.storage, path.rsplit("/", 1)[1], payload)
+            except storage_manager.Problem as error:
+                raise RequestError(409, str(error)) from error
+
+        if path == "/api/resume":
+            code = scan_library.workspace_code(self.storage.root, self.storage.database)
+            if set(payload) != {"workspace", "view"} or payload["workspace"] != code:
+                raise RequestError(409, "This tab belongs to a different library. Reopen Command Center.")
+            return resume.save(db, payload["view"])
+
+        if path == "/api/discovery/choose":
+            selected = codex_folders.choose_folder()
+            if not selected:
+                return {"cancelled": True}
+            folder = Path(selected).resolve(strict=True)
+            ticket = token_urlsafe(20)
+            with self.storage.lock:
+                choices = self.storage.discovery_choices
+                if len(choices) >= 64:
+                    choices.pop(next(iter(choices)))
+                choices[ticket] = (folder, payload.get("children") is True)
+            return {"ticket": ticket}
+        if path in ("/api/discovery/preview", "/api/discovery/apply"):
+            picks = payload.get("picks", [])
+            with self.storage.lock:
+                choices = self.storage.discovery_choices
+                if (not isinstance(picks, list) or len(picks) > 64
+                        or any(not isinstance(k, str) or k not in choices for k in picks)):
+                    raise RequestError(409, "Folder selection expired. Reopen discovery and choose the folder again.")
+                chosen = [choices[k] for k in picks]
+            if path.endswith("/apply"):
+                return discovery.approve(db, self.server.project_root, chosen, payload)
+            db.execute("BEGIN")
+            return discovery.preview(db, self.server.project_root, chosen)
+
+        if path == "/api/storage/open" and not payload:
+            return self.server.libraries.pick()
+        if path == "/api/storage/show" and not payload:
+            library_storage.reveal(self.storage.database)
+            return {"ok": True}
+        if path == "/api/storage/choose" and not payload:
+            return self.storage.choose()
+        if path in ("/api/storage/create", "/api/storage/create-for-sync") and set(payload) == {"choice", "name"}:
+            return self.server.libraries.create(self.storage, payload["choice"], payload["name"],
+                                                review=path.endswith("/create-for-sync"))
+        if path.startswith("/api/storage/"):
+            raise RequestError(400, "Use the library storage controls to choose a folder.")
+
         if path == "/api/appearance":
             try:
                 return appearance.save(db, payload)
@@ -290,16 +511,36 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as error:
                 raise RequestError(400, str(error)) from error
 
+        if path in ("/api/project-sync", "/api/project-sync/open"):
+            code = scan_library.workspace_code(self.storage.root, self.storage.database)
+            if not self.storage.standard or payload.get("workspace") != code:
+                raise RequestError(409, "Open the original library and reload the project list.")
+            if path == "/api/project-sync":
+                return project_sync.change(db, code, payload)
+            if set(payload) not in ({"workspace"}, {"workspace", "token"}):
+                raise RequestError(400, "Review the project again.")
+            for name in ("CHATGPT-PROJECTS.md", "project_sync.py", "scan/projects.js"):
+                file = self.storage.root / name
+                if not file.is_file() or file.resolve() != file:
+                    raise RequestError(409, "This copy needs the ChatGPT project update.")
+            draft = project_sync.prompt(code)
+            if "token" in payload:
+                plan = project_sync.check_draft(db, code, payload["token"])
+                draft = project_sync.prompt(code, payload["token"], len(plan["chats"]))
+            return self.open_draft(draft)
+
+        if path == "/api/library-scan/now":
+            return sync_now(self.storage, payload)
         if path == "/api/library-scan/open":
-            cli = codex_folders.CODEX_CLI
-            if not cli.is_file() or not os.access(cli, os.X_OK):
-                raise RequestError(503, "Open your signed-in Codex app to send the scan prompt.")
-            try:
-                subprocess.run([str(cli), "app", str(store.APP)], check=True, timeout=12,
-                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            except (OSError, subprocess.SubprocessError) as error:
-                raise RequestError(503, "Open your signed-in Codex app to send the scan prompt.") from error
-            return {"ok": True}
+            if set(payload) != {"workspace"}:
+                raise RequestError(400, "Refresh Command Center and confirm the sync destination first.")
+            # Bind the draft to the exact folder and database shown in the dialog.
+            code = scan_library.workspace_code(self.storage.root, self.storage.database)
+            if payload["workspace"] != code:
+                raise RequestError(409, "The sync destination changed. Check the library and try Sync now again.")
+            if not (self.storage.root / "SCAN-WITH-CODEX.md").is_file():
+                raise RequestError(409, "SCAN-WITH-CODEX.md is missing. Check that you extracted the full Mac app.")
+            return self.open_draft(scan_prompt(code))
 
         if path == "/api/workspace/name":
             name = text_field(payload, "name", 80)
@@ -379,6 +620,17 @@ class Handler(BaseHTTPRequestHandler):
             raise RequestError(404, "Action unavailable.")
         return {"ok": True}
 
+    def open_draft(self, draft):
+        # Keep the local path out of the message, browser and clipboard.
+        query = urlencode({"path": str(self.storage.root), "prompt": draft}, quote_via=quote)
+        try:
+            subprocess.run(["/usr/bin/open", "-b", "com.openai.codex", "codex://new?" + query],
+                           check=True, timeout=12,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except (OSError, subprocess.SubprocessError) as error:
+            raise RequestError(503, "Couldn’t open Codex. Copy the prompt into a local Codex chat in the folder with Launch.command.") from error
+        return {"ok": True}
+
     def write_codex_folder(self, db, path, payload):
         folder_id = payload.get("id")
         if path == "/api/codex-folders":
@@ -399,6 +651,21 @@ class Handler(BaseHTTPRequestHandler):
         return {"ok": True}
 
 
+def serve_managed(server, parent):
+    """Finish in-flight writes, including a sync, when the app quits or crashes."""
+    stopping = False
+
+    def stop(*_):
+        nonlocal stopping
+        stopping = True
+
+    signal.signal(signal.SIGTERM, stop)
+    server.daemon_threads = False
+    server.timeout = 0.5
+    while not stopping and os.getppid() == parent:
+        server.handle_request()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8765, help="Local port, or 0 to use an available port.")
@@ -406,16 +673,32 @@ def main():
     parser.add_argument("--project-root", type=Path, default=codex_folders.DEFAULT_ROOT)
     parser.add_argument("--image-root", type=Path, help="Opt in to scanning a local image folder on launch.")
     parser.add_argument("--open-browser", action=argparse.BooleanOptionalAction, default=False)
+    parser.add_argument("--workspace", help="Pin the server to an existing, verified library.")
+    parser.add_argument("--parent-pid", type=int, help="Run only while this Mac app is running.")
     options = parser.parse_args()
     os.umask(0o077)
     try:
         database = Path(os.path.abspath(options.db.expanduser()))
-        store.prepare(database)
-        with store.connection(database) as db:
-            image_library.prepare(db, options.image_root.expanduser() if options.image_root else None)
-            db.commit()
-            image_library.refresh(db)
+        if options.parent_pid is not None and (
+            not options.workspace or options.parent_pid <= 1 or options.parent_pid != os.getppid()
+        ):
+            raise ValueError("The launching application is unavailable.")
+        if options.workspace is not None:
+            if database != store.APP / "data" / "workspace.sqlite3" or options.image_root:
+                raise ValueError("A pinned launch requires the original library.")
+            scan_library.verify_destination(store.APP, database, options.workspace)
+        else:
+            store.prepare(database)
+            with store.connection(database) as db:
+                image_library.prepare(db, options.image_root.expanduser() if options.image_root else None)
+                db.commit()
+                image_library.refresh(db)
         with Server(options.port, database, options.project_root.expanduser()) as server:
+            server.pinned = options.workspace
+            if options.workspace:
+                # Never create a replacement database or run a scan at login.
+                with server.libraries.get("").connection() as db:
+                    image_library.prepare(db, None)
             print(f"Project Command Center is ready at http://{server.authority}", flush=True)
             if options.open_browser:
                 try:
@@ -423,7 +706,10 @@ def main():
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 except OSError:
                     print("Open the local address above in your browser.", flush=True)
-            server.serve_forever()
+            if options.parent_pid is not None:
+                serve_managed(server, options.parent_pid)
+            else:
+                server.serve_forever()
     except KeyboardInterrupt:
         return 0
     except (OSError, ValueError, sqlite3.Error) as error:

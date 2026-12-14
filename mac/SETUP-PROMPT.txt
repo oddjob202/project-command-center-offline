@@ -1,0 +1,1 @@
+Read SETUP.md and set up this blank Command Center on my Mac. Help me choose a private location first. Use the Mac app if possible, otherwise the portable launcher. Verify the library is empty. Show me how to add Codex folders, generated images and conversations, and how to plan an external drive move with local Git backups. Ask before importing, linking or moving anything.

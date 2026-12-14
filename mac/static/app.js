@@ -5,10 +5,13 @@ const notice = document.querySelector("#notice");
 const search = document.querySelector("#query");
 const importer = document.querySelector("#import-files");
 const importButton = document.querySelector("#import-button");
+const syncButton = document.querySelector("#sync-now");
+const lastSync = document.querySelector("#last-sync");
 const brandTitle = document.querySelector("#brand-title");
 const dragType = "application/x-command-center-conversation";
 const sourceNames = { codex: "Codex", chatgpt: "ChatGPT" };
 const defaultWorkspaceName = "Project Command Center";
+const libraryKey = new URLSearchParams(location.search).get("library") || "";
 const conversationSorts = new Map([
   ["newest", "Date updated · newest first"],
   ["oldest", "Date updated · oldest first"],
@@ -55,13 +58,20 @@ function icon(text, style = "word") {
   return element("span", { class: `project-icon ${style}`, "aria-hidden": "true" }, text);
 }
 
+// Keep separate tabs pinned to their own library, including full-size images.
+function apiURL(path) {
+  const url = new URL(`/api/${path}`, location.origin);
+  if (libraryKey) url.searchParams.set("library", libraryKey);
+  return url.href;
+}
+
 async function api(path, data, contentType = "application/json") {
   const options = data === undefined ? {} : {
     method: "POST",
     headers: { "Content-Type": contentType, "X-Command-Center": "local" },
     body: data instanceof Blob ? data : JSON.stringify(data),
   };
-  const response = await fetch(`/api/${path}`, options);
+  const response = await fetch(apiURL(path), options);
   const result = await response.json();
   if (!response.ok) throw new Error(result.error || "The workspace request failed.");
   return result;
@@ -100,12 +110,15 @@ function navItem(label, href, symbol = "", active = false, count) {
 }
 
 function navigation(view) {
+  const navigationX = document.querySelector("#navigation").scrollLeft;
+  const foldersY = document.querySelector(".folder-nav-items")?.scrollTop || 0;
   document.querySelector("#navigation").replaceChildren(
     navItem("Overview", "#overview", "◫", view.view === "overview"),
-    navItem("Projects", "#projects", "▰", ["project", "projects"].includes(view.view)),
+    navItem("Projects", "#projects", "▰", ["project", "projects", "discover", "chatgpt"].includes(view.view)),
     navItem("Conversations", "#conversations", "▤", ["thread", "conversations", "scan"].includes(view.view)),
     navItem("Images", "#images", "▧", view.view === "images"),
     navItem("Inbox", "#inbox", "▣", view.view === "inbox", workspace.counts.inbox),
+    navItem("Storage", "#storage", "▤", ["storage", "recovery"].includes(view.view)),
   );
   document.querySelector("#codex-folders").replaceChildren(
     element("div", { class: "folder-nav-heading" },
@@ -126,6 +139,8 @@ function navigation(view) {
           removeFolderButton(folder));
       })),
   );
+  document.querySelector("#navigation").scrollLeft = navigationX;
+  document.querySelector(".folder-nav-items").scrollTop = foldersY;
 }
 
 function sectionHead(title, subtitle, action) {
@@ -158,7 +173,7 @@ function projectCard(project) {
 
 function metric(value, label, glyph, href) {
   return element("a", { class: "metric", href },
-    element("span", { class: "metric-icon", "aria-hidden": "true" }, glyph),
+    glyph && element("span", { class: "metric-icon", "aria-hidden": "true" }, glyph),
     element("span", {}, element("strong", {}, value), element("small", {}, label)));
 }
 
@@ -245,15 +260,58 @@ function workspaceHeading() {
   return heading;
 }
 
-function overview() {
-  const firstRun = !workspace.projects.length && !workspace.recent.length;
+function recentConversations(items = workspace.recent) {
+  return element("section", { class: "side-panel" },
+    sectionHead("Recent conversations", "", link("View all →", "#conversations")),
+    element("div", { class: "panel activity-list" }, items.map(activity)));
+}
+
+async function inboxOverview() {
+  const { codex, chatgpt, inbox } = workspace.counts;
+  // A series of sync drafts can fill the entire four-item overview response.
+  // Use the first page of titles for this preview. View all keeps every chat.
+  let recent = workspace.recent;
+  if (codex + chatgpt > recent.length) {
+    try {
+      const page = await api("conversations");
+      recent = page.items;
+    } catch {
+      // The overview already has a smaller preview if the list is unavailable.
+    }
+  }
+  const chats = recent.filter(item => item.source !== "codex" ||
+    !/^Follow SCAN-WITH-CODEX\.md\. Verify workspace [a-f0-9]{16}\b/.test(item.title));
   return [
-    element("header", { class: "hero" },
-      element("div", { class: "hero-copy" },
-        element("p", { class: "overline" }, "Workspace overview"),
-        workspaceHeading(),
-        element("p", {}, "Bring in your conversations and organize them into projects.")),
-      bannerAppearance.controls()),
+    element("nav", { class: "metrics", "aria-label": "Browse conversations" },
+      metric((codex + chatgpt).toLocaleString(), "Conversations", "", "#conversations"),
+      metric(chatgpt.toLocaleString(), "ChatGPT", "", "#conversations/chatgpt"),
+      metric(codex.toLocaleString(), "Codex", "", "#conversations/codex")),
+    element("div", { class: "dashboard" },
+      recentConversations((chats.length ? chats : recent).slice(0, 6)),
+      element("aside", {},
+        sectionHead("Inbox", "", link("Review inbox →", "#inbox")),
+        element("div", { class: "panel discover-start" },
+          element("h3", {}, `${inbox.toLocaleString()} unfiled ${inbox === 1 ? "conversation" : "conversations"}`),
+          element("p", { class: "muted" }, "Create a project or review suggested groups to organize your chats."),
+          element("div", { class: "row-actions" }, discoveryLink(), link("New project", "#projects/new", "button"))))),
+  ];
+}
+
+async function overview() {
+  const hasChats = workspace.counts.codex + workspace.counts.chatgpt > 0;
+  const firstRun = !workspace.projects.length && !hasChats;
+  const inboxOnly = !workspace.projects.length && hasChats;
+  const hero = element("header", { class: inboxOnly ? "hero inbox-hero" : "hero" },
+    element("div", { class: "hero-copy" },
+      element("p", { class: "overline" }, "Workspace overview"),
+      workspaceHeading(),
+      element("p", {}, inboxOnly
+        ? ["Your conversations are in ", link("Inbox", "#inbox"), " until you file them in a project."]
+        : "Bring in your conversations and organize them into projects.")),
+    bannerAppearance.controls());
+  if (inboxOnly) return [hero, ...await inboxOverview()];
+  return [
+    hero,
     element("div", { class: "metrics" },
       metric(workspace.counts.projects, "Projects", "▰", "#projects"),
       metric(workspace.counts.codex + workspace.counts.chatgpt, "Conversations", "▤", "#conversations"),
@@ -261,8 +319,9 @@ function overview() {
     firstRun && element("div", { class: "project-grid wide" },
       element("section", { class: "panel setup-card" },
         element("h2", {}, "Bring in conversations"),
-        element("p", { class: "muted" }, "Use your signed-in Codex app, or choose Import JSON for an extracted ChatGPT export."),
-        element("div", { class: "row-actions" }, link("Scan with Codex", "#scan", "button primary"))),
+        element("p", { class: "muted" }, "Sync local Codex chats, folders and linked images. You can add ChatGPT history separately."),
+        element("div", { class: "row-actions" }, button("Sync now", syncNow, "button primary", { id: "start-sync", disabled: openingSync }),
+          link("ChatGPT options", "#scan", "button"), guideLink("#setup", "Visual setup guide"))),
       element("section", { class: "panel setup-card" },
         element("h2", {}, "Start a project"),
         element("p", { class: "muted" }, "Create a project to group chats and records. Link existing folders with + beside Codex folders."),
@@ -270,13 +329,15 @@ function overview() {
     !firstRun && element("div", { class: "dashboard" },
       element("section", {},
         sectionHead("Projects", "", link("View all projects →", "#projects")),
+        workspace.counts.inbox > 0 && element("div", { class: "panel setup-card discover-start" },
+          element("h3", {}, "Organize your Inbox"),
+          element("p", { class: "muted" }, "Find projects across your chats and folders. Review suggestions before anything is filed."),
+          discoveryLink()),
         workspace.featured.length
           ? element("div", { class: "project-grid" }, workspace.featured.map(id => projectCard(projects[id])))
           : link("New project", "#projects/new", "button")),
       element("aside", {},
-        element("section", { class: "side-panel" },
-          sectionHead("Recent threads", "", link("View all →", "#conversations")),
-          element("div", { class: "panel activity-list" }, workspace.recent.map(activity))),
+        hasChats && recentConversations(),
         element("section", { class: "side-panel" },
           sectionHead("Inbox"),
           element("div", { class: "panel inbox-summary" },
@@ -292,6 +353,10 @@ function projectTree(project) {
     children.length > 0 && element("div", { class: "child-projects stack" }, children.map(projectTree)));
 }
 
+function discoveryLink() {
+  return link("Discover projects", "#discover", "button primary discover-link");
+}
+
 function projectIndex(collection) {
   const selected = workspace.collections[collection] ? collection : null;
   const displayed = selected ? [[selected, workspace.collections[selected]]] : Object.entries(workspace.collections);
@@ -300,14 +365,16 @@ function projectIndex(collection) {
   );
   return [
     pageHeading("Projects", "Browse collections and open related projects."),
-    element("div", { class: "row-actions" }, link("New project", "#projects/new", "button primary")),
+    element("div", { class: "row-actions" }, discoveryLink(), link("New project", "#projects/new", "button"),
+      link("ChatGPT projects", "#chatgpt", "button"),
+      !workspace.projects.length && guideLink("#organize", "How to organize chats")),
     Object.keys(workspace.collections).length > 1 && element("nav", { class: "group-navigation", "aria-label": "Filter projects by collection" },
       chip("All collections", null), Object.entries(workspace.collections).map(([id, name]) => chip(name, id))),
     workspace.projects.length ? displayed.map(([id, name]) => element("section", { class: "listing-group" },
       sectionHead(name),
       element("div", { class: "project-grid wide" },
         workspace.projects.filter(project => project.collection === id && !project.parent).map(projectTree))))
-      : element("p", { class: "muted" }, "Create your first project to start filing conversations."),
+      : element("p", { class: "muted" }, "Scanned chats start in Inbox. Discover projects from your chats and folders or create one by hand."),
   ];
 }
 
@@ -466,6 +533,17 @@ function addCodexFolderView() {
 
 async function codexFolderView(id) {
   const folder = await api(`codex-folder?id=${encodeURIComponent(id || "")}`);
+  // A server started before the folder importer was installed can still
+  // confirm links through the project endpoint. Never trust a name alone.
+  if (folder.project_id === undefined) {
+    for (const candidate of workspace.projects.filter(p => p.title === folder.name)) {
+      const detail = await api(`project?id=${encodeURIComponent(candidate.id)}`);
+      if (detail.folders?.some(f => f.id === folder.id)) {
+        folder.project_id = candidate.id;
+        break;
+      }
+    }
+  }
   const unavailable = folder.state === "unavailable";
   const githubLink = (label, suffix) => element("a", {
     class: "button", href: folder.github + suffix, target: "_blank", rel: "noopener noreferrer",
@@ -477,6 +555,9 @@ async function codexFolderView(id) {
       element("section", { class: "panel folder-card" },
         element("div", { class: "section-head" }, element("h2", {}, "Workspace folder"), removeFolderButton(folder)),
         element("p", { class: "folder-state" }, folderState(folder)),
+        folder.project_id && element("div", { class: "row-actions" },
+          link("View project", `#project/${folder.project_id}`, "button"),
+          link("Assigned conversations", `#assigned/${folder.project_id}`, "button")),
         element("div", { class: "row-actions" },
           button("Open in Codex", () => change("codex-folders/open",
             { id, application: "codex" }, "Folder opened in Codex."), "button primary", { disabled: unavailable }),
@@ -507,7 +588,8 @@ function threadRow(item, inbox = false) {
     event.dataTransfer.setData(dragType, String(item.id));
     event.dataTransfer.setData("text/plain", item.title);
   } : undefined;
-  return element("article", { class: "thread-row", draggable: inbox ? "true" : undefined, ondragstart: dragstart },
+  return element("article", { class: "thread-row", "data-resume-id": item.id,
+      draggable: inbox ? "true" : undefined, ondragstart: dragstart },
     icon(sourceNames[item.source][0], item.source === "codex" ? "tool" : "word"),
     element("div", { class: "thread-content" },
       link(item.title, `#thread/${item.id}`, "thread-title"),
@@ -565,6 +647,7 @@ async function inboxView(page) {
   const result = await api(`conversations?inbox=1&page=${page}`);
   return [
     pageHeading("Inbox", `${workspace.counts.inbox} unfiled conversations. Review a suggestion or open a thread to choose a project.`),
+    element("div", { class: "row-actions" }, discoveryLink()),
     element("div", { class: "inbox-layout" },
       element("section", {}, threadList(result.items, "All conversations have been assigned.", true),
         pagination("#inbox", page, result.has_more)),
@@ -615,12 +698,14 @@ function appendOnScroll(section, first, noun, fetchPage, appendItems) {
   const viewNumber = currentView;
   const shown = new Set(first.items.map(item => item.id));
   let nextPage = 2;
+  let restoring = false;
+  section.dataset.pages = "1";
   const status = element("p", { class: "muted", role: "status" });
   const more = button(`Load more ${noun}`, loadMore);
   const footer = element("div", { class: "batch-more" }, more, status);
   const observer = typeof IntersectionObserver === "function"
     ? new IntersectionObserver(entries => {
-      if (entries.some(entry => entry.isIntersecting)) loadMore();
+      if (!restoring && entries.some(entry => entry.isIntersecting)) loadMore();
     }, { rootMargin: "0px 0px 280px 0px" })
     : null;
 
@@ -632,6 +717,7 @@ function appendOnScroll(section, first, noun, fetchPage, appendItems) {
     try {
       const result = await fetchPage(nextPage);
       if (viewNumber !== currentView) return;
+      section.dataset.pages = String(nextPage);
       nextPage++;
       const rows = [];
       for (const item of result.items) {
@@ -642,7 +728,7 @@ function appendOnScroll(section, first, noun, fetchPage, appendItems) {
       appendItems(rows);
       if (result.has_more) {
         status.textContent = "";
-        observer?.observe(footer);
+        if (!restoring) observer?.observe(footer);
       } else {
         observer?.disconnect();
         more.remove();
@@ -655,10 +741,21 @@ function appendOnScroll(section, first, noun, fetchPage, appendItems) {
     }
   }
 
+  section.restorePages = async count => {
+    restoring = true;
+    while (nextPage <= count && more.isConnected && viewNumber === currentView) {
+      const page = nextPage;
+      await loadMore();
+      if (nextPage === page) break;
+    }
+    restoring = false;
+    if (viewNumber === currentView && more.isConnected) observer?.observe(footer);
+  };
+
   requestAnimationFrame(() => {
     if (viewNumber !== currentView || !section.isConnected || !observer) return;
     stopListScroll = () => observer.disconnect();
-    observer.observe(footer);
+    if (!restoring && more.isConnected) observer.observe(footer);
   });
   section.append(footer);
   return section;
@@ -666,7 +763,7 @@ function appendOnScroll(section, first, noun, fetchPage, appendItems) {
 
 function threadTile(item) {
   const heading = item.source === "codex" ? "⌘" : "✦";
-  return element("a", { class: "project-card thread-tile", href: `#thread/${item.id}` },
+  return element("a", { class: "project-card thread-tile", href: `#thread/${item.id}`, "data-resume-id": item.id },
     icon(heading, item.source === "codex" ? "tool" : "word"),
     element("h3", {}, item.title), element("p", { class: "thread-meta" }, threadMeta(item)));
 }
@@ -731,7 +828,7 @@ async function conversationsView(filters) {
     creationFilter(source, filters),
     scrollingConversationList(result, params,
       source === "chatgpt" && !createdFrom && !createdThrough
-        ? "Use Scan with Codex or Import JSON to add your ChatGPT conversations." : "No conversations found.", layout),
+        ? "Use View scan results → Review ChatGPT sync or Import JSON to add ChatGPT conversations." : "No conversations found.", layout),
   ];
 }
 
@@ -887,7 +984,7 @@ function imageGallery(items) {
       },
     });
     checks.set(item.id, checkbox);
-    const file = `/api/images/file?id=${item.id}`;
+    const file = apiURL(`images/file?id=${item.id}`);
     const labels = [item.source, item.album, projects[item.project_id]?.title].filter(Boolean);
     const picture = element("img", { src: `${file}&thumbnail=1`, alt: item.name, loading: "lazy", decoding: "async" });
     picture.addEventListener("error", () => {
@@ -895,7 +992,7 @@ function imageGallery(items) {
       picture.dataset.original = "true";
       picture.src = file;
     });
-    return element("article", { class: "image-card" },
+    return element("article", { class: "image-card", "data-resume-id": item.id },
       element("a", { href: file, target: "_blank", rel: "noopener",
         "aria-label": `Open original image ${item.name}` }, picture),
       element("div", { class: "image-card-details" },
@@ -976,6 +1073,10 @@ function imageZipControls() {
   return [choose, input];
 }
 
+function countImages(total) {
+  return `${total.toLocaleString()} ${total === 1 ? "image" : "images"}`;
+}
+
 async function imagesView(view) {
   const fetchPage = page => api(`images?${imageParams({ ...view, page })}`);
   const result = await fetchPage(1);
@@ -1002,7 +1103,7 @@ async function imagesView(view) {
     gallery = appendOnScroll(section, result, "images", fetchPage, append);
   }
   return [
-    pageHeading("Images", `${result.total} ${result.total === 1 ? "image" : "images"}`),
+    pageHeading("Images", countImages(result.total)),
     element("div", { class: "row-actions image-actions" },
       imageZipControls(), link("Add image folder", "#images/add", "button"), refresh),
     imageFilters(view, result.albums),
@@ -1034,8 +1135,8 @@ async function conversationView(id) {
               link("Open in Codex ↗", `codex://threads/${item.thread_id}`, "button primary"),
               element("code", { class: "command" }, `codex resume ${item.thread_id}`))),
         item.messages.length
-          ? element("div", { class: "messages" }, item.messages.map(message =>
-              element("article", { class: `message ${message.role}` },
+          ? element("div", { class: "messages" }, item.messages.map((message, index) =>
+              element("article", { class: `message ${message.role}`, "data-resume-id": index },
                 element("header", {}, message.role === "user" ? "You" : sourceNames[item.source]),
                 element("p", {}, message.text))))
           : empty("No message text is available in this local record.")),
@@ -1044,66 +1145,514 @@ async function conversationView(id) {
   ];
 }
 
+function guideLink(fragment = "", label = "Visual guide") {
+  return element("a", { href: "/guide.html" + fragment, target: "_blank", rel: "noopener", class: "button guide-link" }, label + " ↗");
+}
+
+function storageHelp(standard) {
+  const label = text => element("strong", {}, text);
+  const step = (title, ...body) => element("li", {}, element("h3", {}, title), ...body);
+  const question = (title, open, ...body) => element("details", { open },
+    element("summary", {}, title), element("p", { class: "muted" }, ...body));
+  const location = step("Choose a location",
+    "Name your library. Click ", label("Choose folder…"), " and pick a folder on your Mac or external drive. Check the path under ",
+    label("New database"), ", then click ", label("Create library"), ".");
+  const launch = step("Open the new library",
+    "Click ", label("Open existing library…"), " and select the new folder. After restarting your Mac, double-click ",
+    label("Launch.command"), " inside that folder and keep Terminal open.");
+
+  const sections = [
+    element("section", { class: "panel storage-card storage-start" },
+      element("h2", {}, "Quick start"),
+      element("ol", { class: "storage-steps", role: "list" }, location, launch,
+        step("Scan in the chosen library",
+          "Click ", label("Sync now"), " to update local Codex chats, folders and linked images. For ChatGPT, choose ",
+          label("View scan results"), " and then ", label("Review ChatGPT sync"), ".")),
+      element("p", { class: "muted" }, "New chats arrive in Inbox. ", guideLink("#organize", "How to organize chats"))),
+    element("section", { class: "panel storage-card storage-questions" },
+      element("h2", {}, "Common questions"),
+      question("What if I already created a library?", true,
+        "Click ", label("Open existing library…"), " and select its folder on your Mac or external drive. Check ",
+        label(standard ? "Full location" : "SQLite database"), " under ", label("Current library"),
+        " before scanning. Each library keeps its own chats, projects and images."),
+      question("How do I disconnect an external drive?", false,
+        "Wait for scans and imports to finish. Press ", label("Control-C"), " in the library’s Terminal window, then eject the drive in Finder. ",
+        "When you reconnect the drive, ", standard ? ["open the same ", label("Launch.command"), "."] :
+          "reopen the app with the same custom database setting."),
+      question("How do I back up my library?", false,
+        "After scans and imports finish, stop the app with ", label("Control-C"), " in Terminal. Copy the entire library folder to a private backup drive.",
+        !standard && " Include your custom database and its data folder in the backup.",
+        " Keep your backup private.")),
+    element("section", { class: "panel storage-card storage-share" },
+      element("div", {}, element("h2", {}, "Sharing with a friend?"),
+        element("p", { class: "muted" }, "Use Share at the top of the window to make a blank Mac ZIP with a setup prompt. Your own library stays private.")),
+      guideLink("#setup", "Visual setup guide")),
+  ];
+
+  function created(title) {
+    location.classList.add("complete");
+    location.replaceChildren(element("h3", {}, "Folder created"),
+      "Your blank library is ready. Click ", label("Switch and review sync"), " to open ", label(title), ".");
+    launch.setAttribute("aria-current", "step");
+  }
+  return { sections, created };
+}
+
+function switchLibrary(key, review = false) {
+  if (typeof key !== "string") throw new Error("Choose the library folder again.");
+  const url = new URL("/", location.origin);
+  if (key) url.searchParams.set("library", key);
+  // A switch can only reopen the review. It can never launch a draft.
+  if (review) url.hash = "scan?review";
+  document.querySelector(".sync-destination[open]")?.close();
+  location.assign(url.href);
+}
+
+function existingLibraryButton({ review = false, status, setBusy }) {
+  const open = button("Open existing library…", async () => {
+    setBusy(true);
+    status("In Finder, choose the library folder containing Launch.command and data.");
+    try {
+      const result = await api("storage/open", {});
+      if (!open.isConnected) return;
+      if (result.cancelled) return status("");
+      if (result.library === libraryKey) return status("This library is already open.");
+      switchLibrary(result.library, review);
+    } catch (error) {
+      status(error.message, true);
+    } finally {
+      setBusy(false);
+    }
+  }, review ? "button" : "button primary");
+  return open;
+}
+
+function newLibraryForm({ review = false, status, setBusy, created }) {
+  const name = textInput("name", "My Library", 80);
+  const preview = element("div", { class: "storage-location", "aria-live": "polite" });
+  let selection;
+
+  function update() {
+    const title = name.value.trim();
+    const valid = title && !/^[.]|[/:\\]/.test(title);
+    create.disabled = !selection || !valid;
+    preview.replaceChildren(element("small", {}, "New database"),
+      !selection ? "Choose a private folder on your Mac or an external drive." : !valid ? "Enter a valid library name." :
+      [selection.parent.replace(/\/$/, ""), title, "data/workspace.sqlite3"].join("/"));
+  }
+
+  const choose = button("Choose folder…", async () => {
+    setBusy(true);
+    status("Choose a parent folder in Finder.");
+    try {
+      const result = await api("storage/choose", {});
+      if (!result.cancelled) selection = result;
+      status("");
+      update();
+    } catch (error) {
+      status(error.message, true);
+    } finally {
+      setBusy(false);
+    }
+  });
+  const create = button(review ? "Create and review" : "Create library", async () => {
+    const title = name.value.trim();
+    setBusy(true);
+    status("");
+    try {
+      const result = await api(review ? "storage/create-for-sync" : "storage/create",
+        { choice: selection.choice, name: title });
+      if (create.isConnected) created(result, title);
+    } catch (error) {
+      status(error.message, true);
+    } finally {
+      setBusy(false);
+    }
+  }, "button primary");
+  name.addEventListener("input", update);
+  update();
+  return element("fieldset", { class: "library-form" }, field("Library name", name), choose, preview, create);
+}
+
+async function storageView(recovery = false) {
+  const current = await api("storage");
+  if (recovery) return [
+    element("div", { class: "storage-header" }, link("← Overview", "#overview"), guideLink()),
+    pageHeading("Storage Manager", "Review local backups and restore work folders to this Mac."),
+    current.standard ? window.recoveryPanel(current, api) :
+      link("Open the original library to review recovery options", "/#storage", "button")
+  ];
+  const units = (bytes, factor, name) => (bytes / factor).toLocaleString(undefined,
+    { maximumFractionDigits: 1 }) + " " + name;
+  const help = storageHelp(current.standard);
+  const panel = element("section", { class: "panel storage-card" });
+  const openExisting = existingLibraryButton({ status: announce, setBusy });
+  const form = newLibraryForm({ status: announce, setBusy, created });
+
+  function setBusy(busy) {
+    openExisting.disabled = form.disabled = busy;
+  }
+
+  function created(result, title) {
+    help.created(title);
+    panel.replaceChildren(
+      element("h2", {}, "Library created"),
+      element("p", {}, result.shown ? "Finder has highlighted the launcher for your new library." :
+        "Use the new launcher to reopen this library later."),
+      element("div", { class: "storage-location" }, element("small", {}, "New launcher"), result.launcher),
+      element("p", { class: "muted" }, "This tab still shows your original library. Switch to ",
+        element("strong", {}, title), " to review the destination before scanning."),
+      element("div", { class: "row-actions" },
+        button("Switch and review sync", () => switchLibrary(result.library, true), "button primary"),
+        button("Create another library", () => show())));
+    panel.setAttribute("tabindex", "-1");
+    panel.focus();
+  }
+  panel.append(element("h2", {}, "New library"),
+    element("p", { class: "muted" }, "Create a blank library with its own launcher. Your current library stays in place."), form);
+
+  const showFile = button("Show in Finder", async () => {
+    try { await api("storage/show", {}); announce(""); }
+    catch (error) { announce(error.message, true); }
+  });
+  return [
+    element("div", { class: "storage-header" }, link("← Overview", "#overview"), guideLink()),
+    pageHeading("Storage Manager", "See what’s on each drive and move Codex work folders."),
+    current.standard && window.storageManagerPanel?.(current, api),
+    element("div", { class: "storage-grid" },
+      element("section", { class: "panel storage-card" },
+        element("h2", {}, "Current library"),
+        element("p", {}, element("span", { class: "live-dot", "aria-hidden": "true" }), "  ", current.folder),
+        Number.isFinite(current.database_bytes) && Number.isFinite(current.free_bytes) &&
+          element("p", { class: "muted" }, units(current.database_bytes, 1e6, "MB") + " database · " +
+            units(current.free_bytes, 1e9, "GB") + " free on this drive"),
+        element("div", { class: "storage-location" }, element("small", {}, "SQLite database"),
+          current.standard ? "data/workspace.sqlite3" : current.database,
+          current.standard && element("details", {}, element("summary", {}, "Full location"), current.database)),
+        element("div", { class: "row-actions" }, openExisting, showFile),
+        element("p", { class: "muted" }, current.standard ?
+          "Select the folder containing Launch.command and data. It opens in this tab without moving or copying your files." :
+          "To reopen this custom library, use the same database setting."),
+        libraryKey && link("Return to the starting library", "/#overview")),
+      panel, help.sections),
+  ];
+}
+
+const syncDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+const syncHint = "Press Send in Codex to sync this library. The time updates when results arrive.";
+let openingSync = false;
+let checkingSync = false;
+let watchSyncUntil = 0;
+let syncReport;
+
+function syncTime(value) {
+  const date = new Date(value);
+  return element("time", { datetime: value, title: date.toLocaleString() }, syncDate.format(date));
+}
+
+function updateSyncStatus(report) {
+  if (JSON.stringify(report) === JSON.stringify(syncReport)) return;
+  const previous = syncReport;
+  syncReport = report;
+  const latest = report.filter(row => row.last_synced)
+    .sort((a, b) => Date.parse(b.last_synced) - Date.parse(a.last_synced))[0];
+  const pending = report.reduce((count, row) => count + (row.pending ?? 0), 0);
+  const incomplete = pending > 0 || report.some(row => row.failed || row.partial || row.clipped);
+  const stamp = latest ? element("span", {}, sourceNames[latest.source], " synced ", syncTime(latest.last_synced)) : "Never synced";
+  const status = !pending && incomplete ? "Incomplete scan" : `${pending.toLocaleString()} pending`;
+  lastSync.replaceChildren(stamp, ...(report.length ? [element("strong", {}, status)] : []));
+  lastSync.title = ["ChatGPT", "Codex"].map(name => {
+    const row = report.find(item => sourceNames[item.source] === name);
+    return name + " · " + (row?.last_synced ? syncDate.format(new Date(row.last_synced)) : "Never synced");
+  }).join("\n");
+  if (previous && notice.textContent === syncHint) {
+    announce(incomplete ? "Some conversations need attention." :
+      "New scan results saved in this library.", incomplete);
+    if (incomplete) notice.append(" ", link("View scan results →", "#scan", "scan-link"));
+  }
+}
+
+async function syncNow() {
+  if (openingSync || !workspace) return;
+  if (!workspace.sync_workspace) {
+    announce("This window is using an older server. Use the updated Command Center tab or reopen Launch.command.", true);
+    return;
+  }
+  openingSync = true;
+  const label = syncButton.querySelector("span");
+  const busy = value => {
+    for (const id of ["sync-now", "start-sync", "open-codex"]) {
+      const control = document.getElementById(id);
+      if (control) control.disabled = value;
+    }
+    syncButton.setAttribute("aria-busy", String(value));
+    if (label) label.textContent = value ? "Syncing…" : "Sync now";
+  };
+  busy(true);
+  announce("Syncing Codex chats, project folders and linked images on this Mac…");
+  try {
+    const result = await api("library-scan/now", { workspace: workspace.sync_workspace });
+    // Refresh counts and navigation without dropping open editors, a discovery
+    // review or selected images. New data is visible on the next navigation.
+    const { view, id } = route();
+    const editing = document.querySelector("dialog[open], .workspace-title-input, .image-bulk.has-selection, #main form :focus, #main details[open]");
+    const safe = ["overview", "scan", "projects", "codex-folders", "assigned", "inbox", "conversations", "images", "search"];
+    if (!editing && id !== "new" && id !== "add" && safe.includes(view)) {
+      await show({ reload: true });
+    } else {
+      const fresh = await api("overview");
+      workspace.counts = fresh.counts;
+      workspace.codex_folders = fresh.codex_folders;
+      updateSyncStatus(fresh.scan_report);
+      navigation(route());
+    }
+    const { codex, folders, images, errors } = result;
+    const parts = [];
+    const count = (n, unit) => `${n.toLocaleString()} ${unit}${n === 1 ? "" : "s"}`;
+    if (!errors.includes("Codex history")) parts.push(count(codex.threads || 0, "Codex chat"));
+    if (!errors.includes("Codex folders")) parts.push(count(folders.folders, "folder"));
+    if (!errors.includes("Images")) parts.push(count(images.total, "image"));
+    const issues = [];
+    if (errors.length) issues.push(`Unavailable — ${errors.join(", ")}.`);
+    if (codex.failed || codex.partial) issues.push(`${codex.failed} unreadable, ${codex.partial} partial.`);
+    if (folders.offline || folders.skipped) issues.push(`${folders.offline} folders offline, ${folders.skipped} skipped.`);
+    if (images.offline) issues.push(`${count(images.offline, "image folder")} offline.`);
+    const summary = parts.length ? `${issues.length ? "Checked" : "Synced"} ${parts.join(" · ")}.` : "Local sync failed.";
+    announce([summary, ...issues, "ChatGPT unchanged."].join(" "), issues.length > 0);
+    if (route().view !== "scan") {
+      notice.append(" ", button("Review ChatGPT sync", reviewSync, "button small-button", { "aria-haspopup": "dialog" }));
+    }
+  } catch (error) {
+    announce(error.message, true);
+  } finally {
+    openingSync = false;
+    busy(false);
+  }
+}
+
+function reviewSync() {
+  if (openingSync || document.querySelector("dialog[open]")) return;
+  const dialog = element("dialog", { class: "dialog sync-destination", "aria-labelledby": "destination-title" });
+  const title = element("h2", { id: "destination-title", tabindex: "-1", autofocus: true }, "Where should chats be saved?");
+  const content = element("fieldset", { class: "library-form" });
+  const message = element("p", { role: "status", class: "muted", hidden: true });
+  const cancel = button("Cancel", () => dialog.close());
+  const actions = element("div", { class: "row-actions sync-actions" }, cancel);
+  const steps = element("div", { class: "sync-steps" },
+    element("strong", { "aria-current": "step" }, element("span", {}, "1"), " Library"),
+    element("span", {}, "›"), element("span", {}, "2  Open Codex"),
+    element("span", {}, "›"), element("span", {}, "3  Send"));
+  dialog.append(steps, title, content, message, actions);
+  dialog.addEventListener("close", () => dialog.remove(), { once: true });
+  dialog.addEventListener("cancel", event => {
+    if (cancel.disabled) event.preventDefault();
+  });
+  document.body.append(dialog);
+  dialog.showModal();
+
+  function status(text, error = false) {
+    message.hidden = !text;
+    message.textContent = text;
+    message.classList.toggle("error", error);
+  }
+
+  function setBusy(busy) {
+    content.disabled = busy;
+    for (const action of actions.children) action.disabled = busy;
+  }
+
+  function createNew() {
+    title.textContent = "Create a library";
+    status("");
+    const form = newLibraryForm({ review: true, status, setBusy,
+      created: result => switchLibrary(result.library, true) });
+    content.replaceChildren(
+      element("p", { class: "muted" }, "Choose a private folder. This tab will switch to the new library for review."), form);
+    actions.replaceChildren(cancel, button("Back", review));
+    form.querySelector("input").select();
+  }
+
+  async function review() {
+    title.textContent = "Review ChatGPT sync";
+    title.focus();
+    status("Checking the current library…");
+    content.replaceChildren();
+    actions.replaceChildren(cancel);
+    try {
+      const current = await api("storage");
+      if (!dialog.open) return;
+      if (!current.database || !current.workspace) throw new Error("Restart Command Center to check the destination.");
+      const drive = current.database.match(/^\/Volumes\/([^/]+)\//)?.[1] || "This Mac";
+      const destination = element("div", { class: "sync-location" },
+        element("small", {}, "Selected library · ", drive),
+        element("strong", {}, current.standard ? current.folder : "Custom database"),
+        element("p", { class: "muted", dir: "ltr" }, current.database));
+      status("");
+      content.replaceChildren(destination,
+        element("div", { class: "row-actions" }, existingLibraryButton({ review: true, status, setBusy }),
+          button("New library…", createNew)),
+        element("p", { class: "muted sync-next" }, element("strong", {}, "Check the account and workspace in the desktop app first. "),
+          "Command Center cannot see the account email. Sending this draft adds ChatGPT history to the selected library and refreshes local data."));
+      actions.append(button("Open Codex", () => {
+        dialog.close();
+        openSyncDraft(current.workspace);
+      }, "button primary", { id: "confirm-sync" }));
+    } catch (error) {
+      status(error.message, true);
+      actions.append(button("Retry", review));
+    }
+  }
+  review();
+}
+
+async function openSyncDraft(workspaceCode) {
+  if (openingSync) return;
+  openingSync = true;
+  syncButton.disabled = true;
+  const open = document.querySelector("#open-codex");
+  if (open) open.disabled = true;
+  try {
+    await api("library-scan/open", { workspace: workspaceCode });
+    watchSyncUntil = Date.now() + 30 * 60 * 1000;
+    announce(syncHint);
+  } catch (error) {
+    announce(error.message, true);
+    if (route().view !== "scan") notice.append(" ", link("View scan options", "#scan"));
+  } finally {
+    openingSync = false;
+    syncButton.disabled = false;
+    const current = document.querySelector("#open-codex");
+    if (current) current.disabled = false;
+  }
+}
+
+// The status bar can update while an open dialog or editor keeps the page
+// from reloading. Compare with the report that rendered the page on retry.
+function refreshScannedView() {
+  const { view, id } = route();
+  if (!workspace || document.hidden || id === "new" ||
+      !["overview", "conversations", "projects", "codex-folders", "assigned"].includes(view)) return;
+  if (JSON.stringify(workspace.scan_report) === JSON.stringify(syncReport)) return;
+  if (document.querySelector("dialog[open], .workspace-title-input, .conversation-toolbar :focus, .creation-filter :focus")) return;
+  return show({ reload: true });
+}
+
+// A scheduled scan can finish while the tab stays active. Poll local metadata
+// only. The browser never requests conversation history from the connector.
+let checkedAt = 0;
+async function checkSyncStatus() {
+  if (document.hidden || checkingSync || openingSync || !workspace) return;
+  checkedAt = Date.now();
+  const before = syncReport;
+  const viewNumber = currentView;
+  checkingSync = true;
+  try {
+    const { report } = await api("library-scan");
+    if (viewNumber !== currentView || syncReport !== before) return;
+    updateSyncStatus(report);
+    if (syncReport !== before) {
+      document.querySelector("#sync-results")?.replaceChildren(scanResults(report));
+      if (route().view === "scan" && !document.querySelector("dialog[open]")) {
+        const fresh = await api("overview");
+        if (viewNumber !== currentView || syncReport !== report) return;
+        workspace = fresh;
+        projects = Object.fromEntries(fresh.projects.map(project => [project.id, project]));
+        navigation(route());
+      }
+    }
+    await refreshScannedView();
+  } catch {
+    // Keep the last confirmed time during a temporary drive or connection failure.
+  } finally {
+    checkingSync = false;
+  }
+}
+
+syncButton.addEventListener("click", syncNow);
+window.addEventListener("focus", checkSyncStatus);
+document.addEventListener("visibilitychange", checkSyncStatus);
+setInterval(() => {
+  if (Date.now() < watchSyncUntil || route().view === "scan" || Date.now() - checkedAt >= 60000) checkSyncStatus();
+  else refreshScannedView();
+}, 8000);
+
+function scanResults(report) {
+  if (!report.length) return element("p", { class: "muted" }, "No library scans have finished yet.");
+  return element("div", { class: "scan-report" }, Object.entries(sourceNames).map(([source, name]) => {
+    const record = report.find(row => row.source === source);
+    if (!record) return element("article", { class: "panel" }, element("h3", {}, name),
+      element("p", { class: "muted" }, "Never synced"));
+    const run = record.last_run;
+    const desktop = record.desktop;
+    const local = record.local;
+    return element("article", { class: "panel" },
+      element("h3", {}, name),
+      element("p", {}, `${record.threads.toLocaleString()} ${record.threads === 1 ? "conversation" : "conversations"} · ${record.with_text.toLocaleString()} with text`),
+      desktop && element("p", {}, link(`${desktop.folders} Codex folders`, "#codex-folders"),
+        ` · ${desktop.matched} chats matched`),
+      desktop && element("p", { class: "muted" }, "Folder sync ", syncTime(desktop.finished)),
+      local?.images?.total != null && element("p", {}, link(countImages(local.images.total), "#images"), " · ", syncTime(local.finished)),
+      local?.images?.offline > 0 && element("p", { class: "muted" }, `${local.images.offline} image folders offline`),
+      local?.errors?.length > 0 && element("p", { class: "muted" }, "Unavailable at last local sync — ", local.errors.join(", ")),
+      desktop && (desktop.offline || desktop.skipped || desktop.kept_filing) ?
+        element("p", { class: "muted" }, `${desktop.offline} offline · ${desktop.skipped} skipped · ${desktop.kept_filing} kept existing filing`) : null,
+      run?.completed != null && element("p", {}, run.hourly ? "Hourly sync" : "Manual sync",
+        ` · ${run.completed.toLocaleString()} ${run.completed === 1 ? "chat" : "chats"} refreshed · newest first`),
+      run?.rate_limited && element("p", { class: "muted" },
+        "Rate limit reached. The next ChatGPT sync will resume from saved progress."),
+      element("p", { class: "muted" }, record.last_synced ? ["Last synced ", syncTime(record.last_synced)] : "Never synced"),
+      record.last_synced !== record.finished && element("p", { class: "muted" }, "Last attempt ", syncTime(record.finished)),
+      record.pending > 0 && element("p", { class: "muted" },
+        `${record.pending.toLocaleString()} awaiting new or updated text`),
+      (record.failed > 0 || record.partial > 0 || record.clipped > 0) &&
+        element("p", { class: "muted" },
+          `${record.failed} unreadable · ${record.partial} partial · ${record.clipped} clipped messages`),
+      link(`Browse ${name}`, `#conversations/${record.source}`, "button small-button inline-links"));
+  }));
+}
+
 async function libraryScanView() {
   const { prompt, report, custom_database } = await api("library-scan");
-  const copyField = element("textarea", { readonly: true, rows: 5, "aria-label": "Scan prompt" }, prompt);
+  const copyField = element("textarea", { readonly: true, rows: 3, "aria-label": "Scan prompt" }, prompt);
   const manual = element("details", {}, element("summary", {}, "View scan prompt"), copyField);
   const copy = button("Copy scan prompt", async () => {
     try {
       await navigator.clipboard.writeText(prompt);
-      announce("Prompt copied. Use Open Codex to start a chat in this app’s folder.");
+      announce("Prompt copied. Paste it into a local Codex chat in this app’s folder.");
     } catch {
       manual.open = true;
       copyField.focus();
       copyField.select();
       announce("Press Command-C to copy the selected scan prompt.");
     }
-  }, "button primary");
-  const open = button("Open Codex", async event => {
-    const control = event.currentTarget;
-    control.disabled = true;
-    try {
-      await api("library-scan/open", {});
-      announce("Start a local chat in the folder that opened and send the scan prompt.");
-    } catch (error) {
-      announce(error.message, true);
-    } finally {
-      control.disabled = false;
-    }
   });
+  const open = button("Review ChatGPT sync", reviewSync, "button primary", { id: "open-codex", "aria-haspopup": "dialog", disabled: openingSync });
   return [
-    pageHeading("Scan with Codex", "Scan conversations here. Add projects, folders and images separately.",
+    pageHeading("Scan results", "Review the conversations saved in this library.",
       element("div", { class: "crumb" }, link("← Conversations", "#conversations"))),
     element("div", { class: "scan-layout" },
       element("section", { class: "panel" },
-        sectionHead("Start a scan"),
-        element("ol", { class: "scan-steps" },
-          element("li", {}, "Copy the prompt. It contains no personal file paths."),
-          element("li", {}, "Click Open Codex. Start a local chat in this app’s folder and send the prompt."),
-          element("li", {}, "Return here when Codex finishes and refresh the results.")),
-        custom_database && element("p", { class: "aside-copy" },
-          "Custom database in use. Confirm the local scanner’s database setting before scanning. The prompt does not specify a destination."),
-        element("div", { class: "row-actions" }, copy, open), manual,
-        element("p", { class: "aside-copy" }, "If Codex cannot access ChatGPT history, use Import JSON with the conversation files from your export.")),
+        sectionHead("Conversation coverage", "Refresh checks for saved updates without starting a scan.",
+          button("Refresh results", () => show({ reload: true }))),
+        element("div", { id: "sync-results" }, scanResults(report))),
       element("section", { class: "panel" },
-        sectionHead("Scan results", "Stored on this Mac", button("Refresh results", () => show({ reload: true }))),
-        report.length ? element("div", { class: "scan-report" }, report.map(record =>
-          element("article", { class: "panel" },
-            element("h3", {}, sourceNames[record.source]),
-            element("p", {}, `${record.threads.toLocaleString()} ${record.threads === 1 ? "conversation" : "conversations"} · ${record.with_text.toLocaleString()} with text`),
-            element("p", { class: "muted" }, `Scanned ${new Date(record.finished).toLocaleDateString()}`),
-            record.pending > 0 && element("p", { class: "muted" },
-              `${record.pending.toLocaleString()} awaiting message text`),
-            (record.failed > 0 || record.partial > 0 || record.clipped > 0) &&
-              element("p", { class: "muted" },
-                `${record.failed} unreadable · ${record.partial} partial · ${record.clipped} clipped messages`),
-            link(`Browse ${sourceNames[record.source]}`, `#conversations/${record.source}`, "button small-button inline-links"))))
-          : element("p", { class: "muted" }, "No library scans have finished yet."))),
+        sectionHead("Add ChatGPT history", "Sync now updates local Codex chats, folders and linked images. ChatGPT uses the account signed in on your desktop.", guideLink()),
+        element("ol", { class: "scan-steps" },
+          element("li", {}, "Check your account and workspace in the desktop app. Then review the destination here."),
+          element("li", {}, "Click Open Codex, then press Send. Codex checks this workspace before reading any chats."),
+          element("li", {}, "When Codex finishes, return here and click Refresh results.")),
+        custom_database && element("p", { class: "aside-copy" },
+          "This copy uses a custom database. The scanner needs the matching database setting to pass verification."),
+        element("div", { class: "row-actions" }, open, copy), manual,
+        element("p", { class: "aside-copy" }, "The prompt includes a workspace code without personal paths. If the folder or database doesn’t match, the scan stops. Review the destination again to get a fresh draft."),
+        element("p", { class: "aside-copy" }, "If the draft is blank, use Copy scan prompt and paste it in Codex."),
+        element("p", { class: "aside-copy" }, "If Codex cannot access ChatGPT history, use Import JSON with the conversation files from your export."))),
     element("section", { class: "panel setup-card" },
-      sectionHead("Set up the rest of your workspace", "Create project cards for filing. Link folders in place and import images from a ChatGPT ZIP or a local folder."),
-      element("div", { class: "row-actions" }, link("New project", "#projects/new", "button"),
+      sectionHead("After the scan", "New chats start in Inbox. Discover projects to review suggested groups and folder links, even while message text is still pending."),
+      guideLink("#organize", "Visual guide to projects and folders"),
+      element("div", { class: "row-actions" }, discoveryLink(), link("New project", "#projects/new", "button"),
         link("Add Codex folder", "#codex-folder/new", "button"), link("Images", "#images", "button"),
-        link("Review inbox", "#inbox", "button"))),
+        link("Review inbox", "#inbox", "button"), link("Library storage", "#storage", "button"))),
   ];
 }
 
@@ -1136,6 +1685,9 @@ function detailsEditor(project) {
 
 function projectLinks(project) {
   return element("section", { class: "panel" }, sectionHead("Project links"),
+    (project.folders || []).map(folder => element("div", { class: "stack project-folder" },
+      link(folder.name, folderHref(folder), "button"),
+      element("small", {}, folder.path))),
     project.links.length
       ? element("ul", { class: "link-list" }, project.links.map(item =>
         element("li", {},
@@ -1144,7 +1696,7 @@ function projectLinks(project) {
             : button(item.label, () => change("open", { project: project.id, link: item.id }, "Folder opened in Finder."),
               "button small-button", { disabled: !item.available }),
           element("small", {}, item.available ? item.value : `Unavailable · ${item.value || "Check the catalog path."}`))))
-      : element("p", { class: "muted" }, "No verified links in this catalog entry."));
+      : !project.folders?.length && element("p", { class: "muted" }, "No verified links in this catalog entry."));
 }
 
 function projectRecords(project) {
@@ -1177,6 +1729,8 @@ async function projectView(id) {
       link(workspace.collections[project.collection], `#projects/${project.collection}`),
       project.parent && element("span", { class: "breadcrumb-arrow" }, "›"),
       project.parent && link(projects[project.parent].title, `#project/${project.parent}`))),
+    element("div", { class: "row-actions" },
+      link("ChatGPT projects", `#chatgpt/${project.id}`, "button primary")),
     element("div", { class: "detail-layout" },
       element("div", { class: "stack" },
         element("section", { class: "panel" }, sectionHead("Project brief"),
@@ -1211,11 +1765,16 @@ async function assignedView(id, page) {
 async function build(view) {
   switch (view.view) {
     case "overview": return overview();
+    case "chatgpt": return chatGPTProjects(view.id);
+    case "discover": return typeof discoveryView === "function" ? discoveryView() :
+      [pageHeading("Discover projects"), empty("Reopen Launch.command and use the new address to load project discovery.")];
     case "projects": return view.id === "new" ? createProjectView() : projectIndex(view.id);
     case "codex-folders": return codexFolderIndex();
     case "codex-folder": return view.id === "new" ? addCodexFolderView() : codexFolderView(view.id);
     case "inbox": return inboxView(view.page);
     case "conversations": return conversationsView(view);
+    case "storage": return storageView();
+    case "recovery": return storageView(true);
     case "scan": return libraryScanView();
     case "images": return view.id === "add" ? addImageFolderView() : imagesView(view);
     case "search": return searchView(view);
@@ -1228,6 +1787,8 @@ async function build(view) {
 
 async function show({ reload = false, focus = false } = {}) {
   const viewNumber = ++currentView;
+  const first = !workspace;
+  let saved;
   stopListScroll?.();
   stopListScroll = undefined;
   try {
@@ -1237,22 +1798,37 @@ async function show({ reload = false, focus = false } = {}) {
       if (viewNumber !== currentView) return;
       if (workspace && nameRevision !== workspaceNameRevision) fresh.workspace_name = workspace.workspace_name;
       workspace = fresh;
+      updateSyncStatus(fresh.scan_report);
+      syncButton.disabled = openingSync;
       bannerAppearance.receive(fresh.appearance);
       displayWorkspaceName(fresh.workspace_name);
       projects = Object.fromEntries(fresh.projects.map(project => [project.id, project]));
     }
+    if (first) saved = window.readingPosition?.initial();
     const view = route();
     navigation(view);
     if (view.view === "search") search.value = view.query;
     const content = await build(view);
     if (viewNumber !== currentView) return;
     main.replaceChildren(...content.flat(Infinity).filter(Boolean));
-    if (focus) {
+    if (location.hash === "#scan?review") {
+      history.replaceState(null, "", "#scan");
+      reviewSync();
+    } else if (focus) {
       window.scrollTo(0, 0);
       main.focus({ preventScroll: true });
     }
+    await window.readingPosition?.mounted(saved, viewNumber);
   } catch (error) {
-    if (viewNumber === currentView) main.replaceChildren(pageHeading("Workspace unavailable"), empty(error.message));
+    if (viewNumber === currentView) {
+      if (saved) {
+        // A previously linked folder or chat may have become unavailable.
+        history.replaceState(null, "", "#overview");
+        return show({ focus: true });
+      }
+      main.replaceChildren(pageHeading("Workspace unavailable"), empty(error.message));
+      if (libraryKey) main.append(link("Return to Storage", "/#storage", "button"));
+    }
   }
 }
 

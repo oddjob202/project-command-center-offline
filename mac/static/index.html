@@ -6,7 +6,15 @@
 <title>Project Command Center</title>
 <link rel="stylesheet" href="/theme.css">
 <link rel="stylesheet" href="/appearance.css">
+<link rel="stylesheet" href="/storage-manager.css">
+<link rel="stylesheet" href="/share.css">
 <script src="/appearance.js" defer></script>
+<script src="/share.js" defer></script>
+<script src="/discovery.js" defer></script>
+<script src="/project-sync.js" defer></script>
+<script src="/resume.js" defer></script>
+<script src="/storage-manager.js" defer></script>
+<script src="/recovery.js" defer></script>
 <script src="/app.js" defer></script>
 </head>
 <body>
@@ -28,10 +36,18 @@
         <kbd aria-hidden="true">⌘ K</kbd>
       </form>
       <div class="topbar-actions">
-        <a href="#scan" class="button primary">Scan with Codex</a>
+        <a href="#scan" class="button" aria-describedby="last-sync">View scan results</a>
+        <button type="button" id="sync-now" class="button primary" title="Refresh local Codex chats, project folders and linked images" disabled>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 10a9 9 0 0 1 15-5l3 3m0-6v6h-6M21 14a9 9 0 0 1-15 5l-3-3m0 6v-6h6"/>
+          </svg>
+          <span>Sync now</span>
+        </button>
         <button type="button" id="import-button" class="button">Import JSON</button>
         <input id="import-files" type="file" accept=".json,application/json" multiple hidden>
+        <small id="last-sync" role="status" aria-atomic="true">Checking sync history…</small>
       </div>
+      <blank-download></blank-download>
     </header>
     <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
     <main id="main" class="main" tabindex="-1"><p class="muted">Loading workspace…</p></main>

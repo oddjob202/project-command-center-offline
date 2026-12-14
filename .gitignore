@@ -15,3 +15,5 @@ conversations*.json
 __pycache__/
 .DS_Store
 dist/
+Share/
+*.app/

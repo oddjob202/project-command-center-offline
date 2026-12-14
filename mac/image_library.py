@@ -14,6 +14,9 @@ DEFAULT_ROOT = Path.home() / ".codex" / "generated_images"
 PAGE_SIZE = 24
 MAX_SELECTION = 20000
 MAX_IMAGE_BYTES = 64 * 1024 * 1024
+# Keep desktop sources out of generic recursion, including on older servers.
+# ZIP imports use managed=1 and ordinary user-attached folders use zero.
+DESKTOP_SOURCE = 2
 TYPES = {
     ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
     ".webp": "image/webp", ".gif": "image/gif",
@@ -50,6 +53,12 @@ def prepare(db, default_root):
         );
         CREATE INDEX IF NOT EXISTS image_album ON image_assets(album);
         CREATE INDEX IF NOT EXISTS image_project ON image_assets(project_id);
+        CREATE TABLE IF NOT EXISTS desktop_image_sources (
+            path TEXT PRIMARY KEY, folder_id TEXT, device INTEGER NOT NULL, inode INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS desktop_image_filing (
+            id TEXT PRIMARY KEY, project_id TEXT NOT NULL
+        );
     """)
     if not any(row["name"] == "managed" for row in db.execute("PRAGMA table_info(image_sources)")):
         db.execute("ALTER TABLE image_sources ADD COLUMN managed INTEGER NOT NULL DEFAULT 0")
@@ -107,8 +116,12 @@ def discover(root, managed_roots):
     if not root.is_dir() or root.is_symlink():
         return
     for directory, dirs, files in os.walk(root, followlinks=False):
+        # A linked project may itself be a Command Center installation. Never
+        # feed generated thumbnails or another library's export into the gallery.
+        library = "SCAN-WITH-CODEX.md" in files or "command_center.py" in files
         dirs[:] = [
             name for name in dirs if eligible(name) and name not in {"node_modules", "__pycache__"}
+            and not (library and name == "data")
             and Path(directory, name) not in managed_roots
         ]
         for name in files:
@@ -123,7 +136,91 @@ def discover(root, managed_roots):
                 continue
 
 
-def refresh(db, added_path=None):
+def bind_desktop(db, *, generated=False, project_count=None):
+    """Opt in only the selected sources, by identity. Never follow future new projects implicitly."""
+    selected = []
+    if generated:
+        selected.append((DEFAULT_ROOT, "Codex", None))
+    if project_count is not None:
+        folders = db.execute("""
+            SELECT DISTINCT f.path,f.id FROM codex_folders f
+            JOIN project_folders l ON l.folder_id=f.id
+            JOIN codex_desktop_projects p ON p.project_id=l.project_id
+            WHERE f.hidden=0
+        """).fetchall()
+        if len(folders) != project_count or not folders:
+            raise ImageError(409, "The set of desktop projects has changed.")
+        selected.extend((Path(f["path"]), "Project folder", f["id"]) for f in folders)
+    for root, name, folder_id in selected:
+        if (not root.is_absolute() or root.resolve(strict=True) != root or not root.is_dir()
+                or root in (Path(root.anchor), Path.home(), Path.home() / "Desktop", Path.home() / "Documents")):
+            raise ImageError(409, "Choose a specific existing image directory.")
+        info = root.stat()
+        old = db.execute("SELECT * FROM desktop_image_sources WHERE path=?", (str(root),)).fetchone()
+        if old and (old["folder_id"], old["device"], old["inode"]) != (folder_id, info.st_dev, info.st_ino):
+            raise ImageError(409, "An image source has changed.")
+        source = db.execute("SELECT managed FROM image_sources WHERE path=?", (str(root),)).fetchone()
+        if source and source["managed"] == 1:
+            raise ImageError(409, "The selected folder is managed by the ZIP importer.")
+        db.execute("""INSERT INTO image_sources(path,name,managed) VALUES(?,?,?)
+                    ON CONFLICT(path) DO UPDATE SET managed=excluded.managed""", (str(root), name, DESKTOP_SOURCE))
+        db.execute("INSERT OR IGNORE INTO desktop_image_sources VALUES(?,?,?,?)",
+                   (str(root), folder_id, info.st_dev, info.st_ino))
+
+
+def desktop_available(root, source):
+    try:
+        info = root.stat()
+        return (stat.S_ISDIR(info.st_mode) and root.resolve(strict=True) == root and
+                (info.st_dev, info.st_ino) == (source["device"], source["inode"]))
+    except (OSError, RuntimeError):
+        return False
+
+
+def refresh_desktop(db):
+    """Index only previously approved desktop roots. Leave manual album and project choices intact."""
+    sources = db.execute("SELECT * FROM desktop_image_sources").fetchall()
+    totals = dict(sources=len(sources), offline=0, generated=0, project_files=0, filed=0, added=0)
+    if not sources:
+        return totals
+    roots = {Path(row[0]) for row in db.execute("SELECT path FROM image_sources WHERE managed!=0")}
+    roots.update(Path(row[2]).parent for row in db.execute("PRAGMA database_list") if row[1] == "main" and row[2])
+    assignments = dict(db.execute("SELECT external_id,project_id FROM conversations WHERE source='codex' AND project_id IS NOT NULL"))
+    for source in sources:
+        path, fid = source["path"], source["folder_id"]
+        root = Path(path)
+        target = None
+        if fid:
+            link = db.execute("""SELECT p.project_id FROM project_folders p JOIN codex_folders f ON f.id=p.folder_id
+                                  WHERE p.folder_id=? AND f.path=? AND f.hidden=0""", (fid, path)).fetchone()
+            target = link[0] if link else None
+        db.execute("UPDATE image_assets SET available=0 WHERE source=? AND available=1", (path,))
+        if (fid and not target) or not desktop_available(root, source):
+            totals["offline"] += 1
+            continue
+        for row in discover(root, roots):
+            asset_id = row[0]
+            key = Path(row[1]).relative_to(root).parts[0]
+            project = target if fid else assignments.get(key)
+            saved = db.execute("""SELECT a.project_id,m.project_id AS previous FROM image_assets a
+                                LEFT JOIN desktop_image_filing m ON m.id=a.id WHERE a.id=?""", (asset_id,)).fetchone()
+            totals["added"] += int(saved is None)
+            if saved and saved["project_id"] != saved["previous"]:
+                # A user reassigned this file or deliberately removed a project.
+                project = saved["project_id"]
+            elif project:
+                db.execute("INSERT OR REPLACE INTO desktop_image_filing VALUES(?,?)", (asset_id, project))
+            elif saved:
+                project = saved["project_id"]
+            db.execute("""INSERT INTO image_assets(id,path,source,name,modified,size,project_id) VALUES(?,?,?,?,?,?,?)
+                       ON CONFLICT(id) DO UPDATE SET available=1,source=excluded.source,
+                         modified=excluded.modified,size=excluded.size,project_id=excluded.project_id""", (*row, project))
+            totals["project_files" if fid else "generated"] += 1
+            totals["filed"] += int(bool(project))
+    return totals
+
+
+def refresh(db, added_path=None, *, details=False):
     db.execute("BEGIN IMMEDIATE")
     if added_path is not None:
         db.execute(
@@ -145,7 +242,8 @@ def refresh(db, added_path=None):
             "size=excluded.size, available=1 WHERE image_assets.available=0",
             discover(Path(source["path"]), managed_roots),
         )
-    for root in managed_roots:
+    desktop = refresh_desktop(db)
+    for root in (Path(s["path"]) for s in sources if s["managed"] == 1):
         rows = db.execute("SELECT id, path, available FROM image_assets WHERE source=?", (str(root),)).fetchall()
         for row in rows:
             try:
@@ -155,7 +253,11 @@ def refresh(db, added_path=None):
                 available = 0
             if available != row["available"]:
                 db.execute("UPDATE image_assets SET available=? WHERE id=?", (available, row["id"]))
-    return {"total": db.execute("SELECT COUNT(*) FROM image_assets WHERE available=1").fetchone()[0]}
+    result = {"total": db.execute("SELECT COUNT(*) FROM image_assets WHERE available=1").fetchone()[0]}
+    if details:
+        result.update(desktop)
+        result["offline"] += sum(not Path(s["path"]).is_dir() for s in sources if not s["managed"])
+    return result
 
 
 def attach(db, value):
@@ -250,6 +352,9 @@ def image_data(db, cache, image_id, thumbnail):
     if row is None:
         raise ImageError(404, "Image unavailable.")
     path = Path(row["path"])
+    bound = db.execute("SELECT * FROM desktop_image_sources WHERE path=?", (row["source"],)).fetchone()
+    if bound and not desktop_available(Path(row["source"]), bound):
+        raise ImageError(404, "This image folder is unavailable or has been replaced.")
     try:
         with open_image(Path(row["source"]), path) as (image, info):
             if thumbnail:
