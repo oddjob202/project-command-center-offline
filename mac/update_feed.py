@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 from zipfile import BadZipFile, ZipFile
 
 
-VERSION = "1.3.0"
+VERSION = "1.4.3"
 _REPO = "oddjob202/project-command-center-offline"
 _LATEST = f"/repos/{_REPO}/releases/latest"
 _ZIP = "project-command-center-mac.zip"

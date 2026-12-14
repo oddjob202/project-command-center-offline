@@ -399,7 +399,8 @@ class Handler(BaseHTTPRequestHandler):
                 resume=resume.current(db),
                 workspace_name=store.workspace_name(db),
                 scan_report=scan_library.read_scan_summary(db),
-                appearance={"selection": appearance.current(db), "themes": appearance.THEMES},
+                appearance={"selection": appearance.current(db), "themes": appearance.THEMES,
+                            "favorites": appearance.favorites(db)},
                 projects=projects,
                 codex_folders=codex_folders.listing(db, self.server.project_root),
                 codex_folder_root=str(self.server.project_root),
@@ -555,8 +556,10 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/api/storage/"):
             raise RequestError(400, "Use the library storage controls to choose a folder.")
 
-        if path == "/api/appearance":
+        if path in ("/api/appearance", "/api/appearance/favorites"):
             try:
+                if path == "/api/appearance/favorites":
+                    return {"favorites": appearance.change_favorites(db, payload)}
                 return appearance.save(db, payload)
             except ValueError as error:
                 raise RequestError(400, str(error)) from error

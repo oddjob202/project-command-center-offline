@@ -36,9 +36,19 @@ Start with one eligible, idle Codex work folder. Save and close its files. Check
 
 ## Appearance
 
-Click the banner on **Overview** to pair a scene with a palette. **Advanced colors** adjusts the backdrop and accent. **Color only** shows the [animated atom](atom.gif).
+Click the **Overview** banner. Pick artwork and a palette, or choose **Color only** for the [atom](atom.gif).
 
-![Lantern Bend artwork paired with the Black Cherry palette, backdrop swatches and accent controls.](appearance.jpg)
+1. Open **Advanced colors**. Try **Black Cherry** at **50% backdrop brightness** with both saturation sliders at **100%**. The panels darken and the buttons stay red.
+2. Choose **Save current** under **Favorites**. Name the look and click **Save favorite**. Select its thumbnail to restore it. The × removes only the saved copy.
+3. Try **Preview** for 12 seconds. Switch on **Animate banner** to keep it playing. Motion starts off in a new library.
+
+![Midnight Cherry saved with Moonlit Woodland, 50% backdrop brightness and both saturation sliders at 100%.](appearance.jpg)
+
+### Day and night
+
+Open **Advanced settings** in Appearance. Select a city on the map for **Real time**, choose **Cycle** to fit a day into 15 seconds to 24 hours, or use **Set time** to hold the light at sunset. Try Ember Coast in Brownsville, Texas. The app estimates daylight offline.
+
+Favorites include the scene, colors, motion and time settings. They stay in the current library and are excluded from blank copies.
 
 ## App updates
 

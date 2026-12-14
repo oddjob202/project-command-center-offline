@@ -30,6 +30,10 @@ class Response(BytesIO):
 
 class Updates(unittest.TestCase):
     def setUp(self):
+        # Exercise the same older/newer fixture boundary on every app version.
+        installed = patch.object(feed, "VERSION", "1.3.0")
+        installed.start()
+        self.addCleanup(installed.stop)
         network = patch.object(feed, "HTTPSConnection")
         self.https = network.start()
         self.addCleanup(network.stop)

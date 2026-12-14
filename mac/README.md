@@ -24,9 +24,27 @@ For the portable version, keep the folder in its permanent location. Double-clic
 
 If the launcher reports a missing dependency, install Python 3.9 or later with SQLite FTS5 and reopen it. [Python for macOS](https://www.python.org/downloads/macos/) is one option. The launcher is a shell script. If macOS blocks it, review the downloaded source before running it. If you trust the copy, you can also open Terminal in the extracted folder and run `zsh Launch.command`.
 
-The three counters start at zero. Click the title on the artwork to name the workspace. Click the artwork itself to change the background or palette. Choose **Color only** for the atom. You can mix any of the eight scenes with any palette. In **Advanced colors**, pick a backdrop swatch or set the backdrop and accent using a color picker or six-digit hex value. The preview adjusts extreme shades for legibility. Choosing a different palette replaces the backdrop and keeps your custom accent. **Reset colors** restores both palette colors and keeps the artwork. Choices save locally for this library.
+The three counters start at zero. Click the title on the artwork to name the workspace. Click the artwork itself to change the background or palette. Choose **Color only** for the atom. You can mix any of the eight scenes with any palette.
+
+Open **Advanced colors** to adjust the palette. Lower **Backdrop brightness** to darken the background, sidebar and panels while keeping the accents and banner artwork intact. For a deeper Black Cherry, try 50% brightness with both saturation sliders at 100%. At 0% brightness the panels go black, with colored outlines still visible.
+
+Use **Backdrop saturation** for panels and backgrounds and **Accent saturation** for buttons and links. Both run from gray (0%) through the original colors (100%) to vivid (200%). Choose a swatch, use a color picker or enter a six-digit hex value. Changes preview live and save locally. The preview limits very bright backgrounds for legibility. Choosing another palette keeps your custom accent. **Reset colors** restores the palette colors and all three sliders while keeping your artwork and motion.
+
+Under **Favorites**, click **Save current**, give the look a name and choose **Save favorite**. Click a saved thumbnail to restore its artwork, palette, custom colors, sliders, day and night settings and motion. Editing the active look leaves the saved copy intact. To remove one, click its **×** and confirm. Favorites stay in this library and are excluded from blank copies.
 
 ![Fresh install with the launch choices and an empty sidebar](guide/start.jpg)
+
+### Day and night
+
+Click the banner to open **Appearance**. Animation starts off in new libraries. **Preview** plays the selected scene for 12 seconds without saving. Press **Stop preview** or **Done** to stop it sooner. Turn on **Animate banner** to keep the motion. Switching it off pauses a cycle at its current time.
+
+Open **Advanced settings**. Choose one of 20 cities on the map or in the list. **Real time** starts with Brownsville, Texas. Daylight estimates use the selected city’s date, time zone and sun position, calculated offline. No device location is requested.
+
+- **Cycle** fits one day into 15 seconds to 24 hours. Adjust **One day lasts** to change the pace.
+- **Set time** holds the scene at a time you choose. Drag the curve or use a shortcut for dawn, noon, sunset or night.
+- **Scene motion** and **Animate banner** control the same saved setting. **Original artwork** restores the unlit painting. Select a time mode to resume.
+
+Changes save to this library. Reload another open window to see them there.
 
 ### App updates and independent test copies
 

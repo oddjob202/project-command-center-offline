@@ -29,7 +29,9 @@ The Mac server listens on `127.0.0.1`. The local database is unencrypted. ChatGP
 
 ## Updates
 
-**v1.3.0** adds [App updates](guide/README.md#app-updates). Command Center checks the public GitHub release daily while open. Choose **Update to…** to verify a signed download, back up the app and database, test against a copy, and restart at the same address. You can switch off automatic checks.
+**[v1.4.3](https://github.com/oddjob202/project-command-center-offline/releases/tag/v1.4.3)** adds [appearance favorites, brightness controls and day and night scenes](guide/README.md#appearance). Click the banner to try them. Motion starts off in new libraries.
+
+**Already on v1.3.0?** Finish any sync or move, save your work and open **[App updates](guide/README.md#app-updates)**. Choose **Check now**, then **Update to 1.4.3**. Keep the drive connected while Command Center verifies the signed ZIP, backs up the app and database, and restarts at the same address.
 
 **Coming from v1.2.0?** This first upgrade needs a [one-time manual step](https://github.com/oddjob202/project-command-center-offline/releases/tag/v1.3.0). Always unzip into a separate folder. Keep your original library intact.
 

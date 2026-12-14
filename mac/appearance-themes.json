@@ -6,5 +6,5 @@
   {"id":"amethyst","name":"Amethyst","description":"The original purple palette","background":"#0e1019","sidebar":"#11131e","panel":"#171a29","edge":"#2a2d41","accent":"#bba9ff","focus":"#d9ccff","ink":"#201638","start":"#201b36","end":"#3e3069"},
   {"id":"ocean","name":"Ocean Blue","description":"Deep navy and pale blue","background":"#142030","sidebar":"#182639","panel":"#203049","edge":"#39516c","accent":"#aed0f6","focus":"#d6e9fc","ink":"#163153","start":"#1d324c","end":"#274764"},
   {"id":"sand","name":"Warm Sand","description":"Warm gray and cream","background":"#211e19","sidebar":"#29251e","panel":"#332f27","edge":"#51493b","accent":"#dfcaaa","focus":"#f3e0c6","ink":"#302515","start":"#332e25","end":"#49422f"},
-  {"id":"rose","name":"Black Cherry","description":"Near-black burgundy and muted red","background":"#100b0f","sidebar":"#160e13","panel":"#20151b","edge":"#43262e","accent":"#e5908d","focus":"#ffc0ac","ink":"#2b0e13","start":"#20121a","end":"#3b1821"}
+  {"id":"rose","name":"Black Cherry","description":"Inky black, oxblood and crimson","background":"#050304","sidebar":"#0a0506","panel":"#13090c","edge":"#472029","accent":"#eb535f","focus":"#ff9297","ink":"#190206","start":"#100507","end":"#31070e"}
 ]
